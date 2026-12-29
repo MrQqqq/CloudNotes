@@ -1,0 +1,20 @@
+# Local Android SDK, JDK, and generated release packages
+/toolchain/
+/output/
+
+# Signing material must stay on the build machine.
+/signing/
+*.p12
+*.dpapi
+*.jks
+*.keystore
+*.pem
+*.key
+
+# Local configuration, verification files, and database state
+.env
+.env.*
+!.env.example
+.verify/
+*.sqlite
+*.sqlite-*

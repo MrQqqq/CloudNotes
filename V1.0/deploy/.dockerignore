@@ -1,0 +1,8 @@
+*
+!node_modules
+!server
+!shared
+!dist
+!downloads
+!package*.json
+!Dockerfile

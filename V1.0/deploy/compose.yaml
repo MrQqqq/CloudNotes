@@ -1,0 +1,32 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      HOST: 0.0.0.0
+      PORT: "4178"
+      PROXY: "1"
+      XY_DATA: /app/data
+      PUBLIC_URL: https://${DOMAIN:?请设置域名}
+      INVITE_CODE: ${INVITE_CODE:?请设置注册邀请码}
+    volumes:
+      - xydata:/app/data
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:?请设置域名}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+      - caddyconfig:/config
+    depends_on:
+      - app
+volumes:
+  xydata:
+  certificates:
+  caddyconfig:

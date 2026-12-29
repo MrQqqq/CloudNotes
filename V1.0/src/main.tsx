@@ -1,0 +1,1260 @@
+import { useEffect, useRef, useState } from 'react'
+import { createRoot } from 'react-dom/client'
+import {
+  Sun,
+  NotebookText,
+  CalendarCheck2,
+  Search,
+  Plus,
+  Folder,
+  FolderPlus,
+  Star,
+  Inbox,
+  Trash2,
+  ChevronRight,
+  ChevronsUpDown,
+  Files,
+  Archive,
+  PanelLeft,
+  FileText,
+  FilePlus2,
+  PenLine,
+  ListChecks,
+  FileCode2,
+  Palette,
+  LayoutGrid,
+  List,
+  ArrowDownWideNarrow,
+  Copy,
+  Maximize2,
+  Minimize2,
+  ChevronDown,
+  CheckCircle2,
+  Bell,
+  ImagePlus,
+  SendHorizontal,
+  Link,
+  Cloud,
+  StickyNote,
+  Settings,
+  Upload,
+  X,
+  Ellipsis,
+} from 'lucide-react'
+import {
+  type Item,
+  useWorkspace,
+  boot,
+  blank,
+  put,
+  task,
+  iso,
+  current,
+  visibleTitle,
+  notify,
+  plain,
+  isDoc,
+  cloneDoc,
+  localDB,
+  type Entry,
+} from './data'
+import { type EditTask, type ViewDoc, Modal, Empty, SyncStatus, DocRow, Toast, errorMsg } from './ui'
+import { backup, chooseFile, imageFile, addPicture } from './files'
+import { Auth, Settings as Account, Merge } from './account'
+import { Writer, DeleteDialog, Organize } from './editor'
+import { Planner, Reminders, TaskDialog, type TaskEditor, pairs, onDay, overdue } from './plans'
+import { PublicPage } from './share'
+import './style.css'
+import { native } from './native'
+import { Welcome, Templates, Gallery, Overview, useDesign, DesignPanel, Artwork } from './desk'
+import './workspace.css'
+function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => void }) {
+  const [mode, modeTo] = useState<'memo' | 'md' | 'task'>('memo')
+  const [large, expand] = useState(false)
+  const options = [
+    ['memo', '随手记', PenLine],
+    ['task', '待办', ListChecks],
+    ['md', 'Markdown', FileCode2],
+  ] as const
+  const isTask = mode === 'task'
+  const s = useWorkspace()
+  const [text, T] = useState(''),
+    [time, A] = useState(''),
+    [assets, I] = useState<Item['assets']>({}),
+    [popup, P] = useState(''),
+    [url, U] = useState(''),
+    [loading, B] = useState(false)
+  const input = useRef<HTMLTextAreaElement>(null)
+  const key = s.space + ':capture'
+  const draft = useRef(false)
+  useEffect(() => {
+    let live = true
+    localDB
+      .then((db) => db.get('meta', key))
+      .then((v) => {
+        if (live && v && !draft.current) {
+          if (['memo', 'md', 'task'].includes(v.mode)) modeTo(v.mode)
+          T(v.text)
+          I(v.assets)
+          A(v.time)
+        }
+      })
+    return () => {
+      live = false
+    }
+  }, [key])
+  function saveDraft(t = text, images = assets, alarm = time, kind = mode) {
+    draft.current = true
+    T(t)
+    A(alarm)
+    I(images)
+    localDB
+      .then((db) => db.put('meta', { text: t, time: alarm, assets: images, mode: kind }, key))
+      .catch(() => notify('本机空间不足，无法保存草稿'))
+  }
+  function draftTask() {
+    return { ...task(text.trim(), time.slice(0, 10) || iso()), at: time ? new Date(time).getTime() : 0 }
+  }
+  function validTask() {
+    if (text.trim().length > 600) {
+      notify('待办内容请控制在 600 字以内')
+      return false
+    }
+    if (Object.keys(assets).length) {
+      notify('请切换到随手记或 Markdown 保存图片')
+      return false
+    }
+    return true
+  }
+  function details() {
+    if (!validTask()) return
+    add({
+      item: blank('task'),
+      t: draftTask(),
+      fresh: true,
+      onSaved: () => {
+        saveDraft('', {}, '')
+        expand(false)
+      },
+    })
+  }
+  async function submit() {
+    if (!text.trim() || loading) return
+    if (isTask && !validTask()) return
+    if (time && new Date(time).getTime() <= Date.now()) {
+      P('alarm')
+      return
+    }
+    const d = isTask
+      ? blank('task', { title: text.trim(), tasks: [draftTask()] })
+      : blank(mode === 'md' ? 'doc' : 'memo', {
+          body: text.trim(),
+          assets,
+          mode: mode === 'md' ? 'md' : 'rich',
+        })
+    if (!isTask && time)
+      d.tasks = [{ ...task(visibleTitle(d), time.slice(0, 10)), at: new Date(time).getTime(), whole: true }]
+    B(true)
+    await put(d)
+    if (!current().storageError) {
+      saveDraft('', {}, '')
+      expand(false)
+      notify(isTask ? '已加入计划' : mode === 'md' ? '已保存 Markdown 文档' : '已存入收件箱')
+      if (mode === 'md') open(d.id)
+    }
+    B(false)
+  }
+  async function photo(file?: File) {
+    try {
+      const f = file || (await chooseFile('image/*'))
+      B(true)
+      const img = await imageFile(f)
+      saveDraft(text + (text ? '\n' : '') + img.md + '\n', addPicture(assets, img))
+    } catch (e) {
+      errorMsg(e)
+    } finally {
+      B(false)
+    }
+  }
+  return (
+    <div className={'capture surface ' + (large ? 'large-capture' : '')}>
+      <div className="between capture-tabs">
+        <div className="row">
+          {options.map(([value, label, Icon]) => (
+            <button
+              key={value}
+              disabled={loading}
+              aria-pressed={mode === value}
+              onClick={() => {
+                modeTo(value)
+                saveDraft(text, assets, time, value)
+                input.current?.focus()
+              }}
+            >
+              <Icon />
+              {label}
+            </button>
+          ))}
+        </div>
+        <button
+          className="icon"
+          aria-label={large ? '收起输入框' : '展开输入框'}
+          onClick={() => {
+            expand(!large)
+            input.current?.focus()
+          }}
+        >
+          {large ? <Minimize2 /> : <Maximize2 />}
+        </button>
+      </div>
+      <textarea
+        ref={input}
+        value={text}
+        disabled={loading}
+        placeholder={
+          isTask
+            ? '今天想完成什么？可用铃铛设置提醒…'
+            : mode === 'md'
+              ? '# 直接输入 Markdown，保存后继续编辑…'
+              : '记下此刻的想法，或粘贴一段灵感…'
+        }
+        aria-label="快速记录"
+        maxLength={10000}
+        onChange={(e) => saveDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (
+            !e.nativeEvent.isComposing &&
+            (e.ctrlKey || e.metaKey || (isTask && !e.shiftKey)) &&
+            e.key === 'Enter'
+          ) {
+            e.preventDefault()
+            void submit()
+          }
+        }}
+        onPaste={(e) => {
+          const f = e.clipboardData.files[0]
+          if (f) {
+            e.preventDefault()
+            if (!isTask) void photo(f)
+            else notify('待办只支持文字，请用随手记添加图片')
+          }
+        }}
+      />
+      {!!Object.keys(assets).length && (
+        <div className="row thumbs">
+          {Object.entries(assets).map(([name, src]) => (
+            <button
+              key={name}
+              onClick={() => {
+                const newer = { ...assets }
+                delete newer[name]
+                saveDraft(
+                  text
+                    .split('\n')
+                    .filter((l) => !l.includes('assets/' + name))
+                    .join('\n'),
+                  newer,
+                )
+              }}
+            >
+              <img src={src} alt="已添加图片" />
+              <X />
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="row between record-tools">
+        <div className="row tight">
+          {isTask ? (
+            <button className="text-btn" onClick={details}>
+              <CalendarCheck2 />
+              详细计划
+            </button>
+          ) : (
+            <>
+              <button className="icon" aria-label="添加图片" title="添加图片" onClick={() => photo()}>
+                <ImagePlus />
+              </button>
+              <button className="icon" aria-label="添加链接" title="添加链接" onClick={() => P('link')}>
+                <Link />
+              </button>
+            </>
+          )}
+          <button
+            className={'icon ' + (time ? 'active' : '')}
+            aria-label="设置提醒"
+            title="设置提醒"
+            onClick={() => P('alarm')}
+          >
+            <Bell />
+          </button>
+          {time && (
+            <button className="badge" onClick={() => P('alarm')}>
+              {time.slice(5).replace('T', ' ')}
+            </button>
+          )}
+        </div>
+        <div className="row">
+          <small className="hot">{isTask ? 'Enter' : 'Ctrl + Enter'}</small>
+          <button className="primary" disabled={loading || !text.trim()} onClick={submit}>
+            {isTask ? '添加' : mode === 'md' ? '继续写' : '记录'} <SendHorizontal />
+          </button>
+        </div>
+      </div>
+      {popup === 'link' && (
+        <Modal title="添加链接" onClose={() => P('')}>
+          <div className="stack">
+            <input
+              type="url"
+              autoFocus
+              placeholder="https://"
+              value={url}
+              onChange={(e) => U(e.target.value)}
+            />
+            <button
+              className="primary"
+              onClick={() => {
+                if (!/^https?:\/\/\S+/.test(url)) {
+                  alert('请输入完整网址')
+                  return
+                }
+                saveDraft(text + ' ' + url + ' ')
+                P('')
+                U('')
+                input.current?.focus()
+              }}
+            >
+              插入
+            </button>
+          </div>
+        </Modal>
+      )}
+      {popup === 'alarm' && (
+        <Modal title={isTask ? '待办提醒' : '备忘提醒'} onClose={() => P('')}>
+          <div className="stack">
+            <label>
+              提醒时间
+              <input type="datetime-local" defaultValue={time} id="quick-alarm" min={iso() + 'T00:00'} />
+            </label>
+            <small>将在当天加入计划。默认在应用打开时提醒。</small>
+            <div className="action-row">
+              <button
+                className="soft"
+                onClick={() => {
+                  saveDraft(text, assets, '')
+                  P('')
+                }}
+              >
+                不提醒
+              </button>
+              <button
+                className="primary"
+                onClick={() => {
+                  const v = (document.getElementById('quick-alarm') as HTMLInputElement).value
+                  if (!v || new Date(v).getTime() <= Date.now()) {
+                    alert('请选择未来的时间')
+                    return
+                  }
+                  saveDraft(text, assets, v)
+                  P('')
+                }}
+              >
+                确定
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </div>
+  )
+}
+const menus = [
+  ['今天', Sun],
+  ['文档', NotebookText],
+  ['计划', CalendarCheck2],
+] as const
+const filters = [
+  ['全部文档', Files],
+  ['收件箱', Inbox],
+  ['收藏', Star],
+  ['已归档', Archive],
+  ['回收站', Trash2],
+] as const
+function Workspace() {
+  const s = useWorkspace()
+  const design = useDesign(s.space)
+  const [layout, L] = useState(localStorage.getItem('cn-layout') || 'list')
+  const [sort, sortBy] = useState(localStorage.getItem('cn-sort') || 'edited')
+  const [type, showType] = useState('all')
+  const [view, V] = useState('今天'),
+    [filter, F] = useState('全部文档'),
+    [query, Q] = useState(''),
+    [dialog, D] = useState(''),
+    [goal, setGoal] = useState<TaskEditor | null>(null),
+    [folderName, N] = useState('')
+  const [writer, W] = useState<{ draft: Item; focus?: string } | null>(null),
+    [menu, M] = useState(''),
+    [compact, collapse] = useState(false)
+  const [day, dateUpdate] = useState(iso())
+  const [planDay, changePlanDay] = useState(iso())
+  const [homeDay, changeHomeDay] = useState(iso())
+  const [planView, changePlanView] = useState('当天')
+  useEffect(() => {
+    changePlanDay(day)
+    changeHomeDay(day)
+  }, [day])
+  const [organization, O] = useState<Item | null>(null)
+  const list = Object.values(s.entries).sort((a, b) => b.item.time - a.item.time)
+  const all = list.map((e) => e.item),
+    docs = list.filter((e) => isDoc(e.item)),
+    folders = all.filter((d) => d.kind === 'folder' && !d.deleted)
+  const recent = docs.filter((e) => !e.item.archived && !e.item.deleted)
+  const tags = [...new Set(recent.flatMap((e) => e.item.tags))]
+  const planCount = pairs(all).filter(({ t }) => !t.done && (overdue(t) || onDay(t, day))).length
+  const show = writer ? s.entries[writer.draft.id]?.item || writer.draft : undefined
+  const menuDoc = menu ? s.entries[menu]?.item : null
+  useEffect(() => {
+    const timer = setInterval(() => dateUpdate(iso()), 30000)
+    return () => clearInterval(timer)
+  }, [])
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey) {
+        if (e.key === 'k') {
+          e.preventDefault()
+          D('search')
+        }
+        if (e.key === 's') {
+          e.preventDefault()
+          notify(s.storageError ? '本机写入失败，请导出' : '修改会自动保存')
+        }
+      }
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [s.storageError])
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [view, show?.id])
+  useEffect(() => {
+    document.title = (show?.title || view) + ' · CloudNotes'
+  }, [view, show?.title])
+  function nav(name: string, f = '全部文档') {
+    V(name)
+    F(f)
+    showType('all')
+    Q('')
+    D('')
+    W(null)
+    M('')
+    window.scrollTo(0, 0)
+  }
+  useEffect(() => {
+    if (!native) return
+    window.cloudNotesBack = () => {
+      const opened = Array.from(document.querySelectorAll<HTMLDialogElement>('dialog[open]')).at(-1)
+      if (opened) opened.dispatchEvent(new Event('cancel', { cancelable: true }))
+      else if (writer) W(null)
+      else if (view !== '今天') nav('今天')
+      else return false
+      return true
+    }
+    return () => {
+      delete window.cloudNotesBack
+    }
+  }, [writer, view])
+  const open: ViewDoc = (id, focus) => {
+    const found = current().entries[id]?.item
+    if (!found) return
+    if (found.deleted) {
+      void put({ ...found, deleted: 0, tasks: found.tasks.map((t) => ({ ...t, at: 0 })) })
+      notify('已恢复，提醒需重新设置')
+      return
+    }
+    D('')
+    W({ draft: found, focus })
+    window.scrollTo(0, 0)
+  }
+  const edit: EditTask = (item, t, fresh = false, proposedBody) => setGoal({ item, t, fresh, proposedBody })
+  function newDoc(data: Partial<Item> = {}) {
+    const draft = blank('doc', { folder: folders.find((f) => f.id === filter)?.id || '', ...data })
+    if (draft.body || draft.title) void put(draft)
+    D('')
+    W({ draft })
+    window.scrollTo(0, 0)
+  }
+  async function importMd() {
+    try {
+      const f = await chooseFile('.md,.markdown,.txt')
+      if (f.size > 950000) throw Error('单次导入限制为 950 KB 纯文本')
+      const text = await f.text()
+      newDoc({ title: f.name.replace(/\.(md|markdown|txt)$/i, ''), body: text, mode: 'md' })
+    } catch (e) {
+      errorMsg(e)
+    }
+  }
+  function login() {
+    D('login')
+  }
+  const activeFolder = folders.find((d) => d.id === filter)
+  const nameOfFilter = activeFolder?.title || filter
+  const visible =
+    view !== '文档' || writer
+      ? []
+      : docs.filter((e) => {
+          const i = e.item
+          if (filter === '回收站' ? !i.deleted : !!i.deleted) return false
+          if (type !== 'all' && (i.kind === 'memo' ? 'memo' : i.mode) !== type) return false
+          if (filter === '已归档' ? !i.archived : filter !== '回收站' && i.archived) return false
+          if (
+            (filter === '收藏' && !i.star) ||
+            (filter === '收件箱' && i.kind !== 'memo') ||
+            (filter.startsWith('#') && !i.tags.includes(filter.slice(1)))
+          )
+            return false
+          if (activeFolder && i.folder !== filter) return false
+          if (!query.trim()) return true
+          return (i.title + '\n' + plain(i.body) + ' ' + i.tags.join(' '))
+            .toLowerCase()
+            .includes(query.trim().toLowerCase())
+        })
+  if (sort === 'name')
+    visible.sort((a, b) => visibleTitle(a.item).localeCompare(visibleTitle(b.item), 'zh-CN'))
+  if (sort === 'created') visible.sort((a, b) => b.item.created - a.item.created)
+  if (sort === 'star') visible.sort((a, b) => Number(b.item.star) - Number(a.item.star))
+  const tasksInBin =
+    filter === '回收站' && type === 'all'
+      ? all.filter(
+          (d) => d.kind === 'task' && d.deleted && d.title.toLowerCase().includes(query.trim().toLowerCase()),
+        )
+      : []
+  const row = (e: Entry) => (
+    <div key={e.item.id} className="entry">
+      <DocRow entry={e} query={query} open={open} />
+      {!e.item.deleted && (
+        <button
+          className="icon row-star"
+          aria-label={e.item.star ? '取消收藏' : '收藏文档'}
+          aria-pressed={e.item.star}
+          onClick={() => void put({ ...e.item, star: !e.item.star })}
+        >
+          <Star fill={e.item.star ? 'currentColor' : 'none'} />
+        </button>
+      )}
+      {e.item.deleted ? (
+        <button className="soft" onClick={() => open(e.item.id)}>
+          恢复
+        </button>
+      ) : (
+        <button className="icon" aria-label={visibleTitle(e.item) + ' 的操作'} onClick={() => M(e.item.id)}>
+          <Ellipsis />
+        </button>
+      )}
+    </div>
+  )
+  const moreTemplates = () => D('gallery')
+  const today = (
+    <div className="home">
+      <Welcome day={day} design={design} customize={() => D('design')} />
+      <div className="home-grid">
+        <div className="main-block">
+          <Capture open={open} add={setGoal} />
+          {recent.length === 0 && <Templates add={newDoc} more={moreTemplates} />}
+          <section className="recent">
+            <div className="section-title">
+              <h2>{recent.length ? '继续写' : '最近编辑'}</h2>
+              <div className="row tight">
+                <button className="text-btn phone" onClick={() => nav('文档', '收件箱')}>
+                  收件箱
+                </button>
+                <button className="text-btn" onClick={() => nav('文档', '全部文档')}>
+                  全部文档
+                  <ChevronRight />
+                </button>
+              </div>
+            </div>
+            <div className="sheet-list surface">
+              {recent.length ? (
+                recent.slice(0, 4).map(row)
+              ) : (
+                <div className="recent-start">
+                  <Artwork n={5} />
+                  <div className="grow">
+                    <b>开始第一篇文档</b>
+                    <small>最近编辑的内容会显示在这里</small>
+                  </div>
+                  <button className="soft" onClick={importMd}>
+                    <Upload />
+                    导入
+                  </button>
+                  <button className="soft" onClick={() => newDoc()}>
+                    <Plus />
+                    新建
+                  </button>
+                </div>
+              )}
+            </div>
+          </section>
+          {recent.length > 0 && <Templates add={newDoc} more={moreTemplates} />}
+        </div>
+        <div className="day-block">
+          <Planner
+            key={day}
+            {...{ items: all, open, edit }}
+            small
+            date={homeDay}
+            changeDate={changeHomeDay}
+          />
+          <Overview
+            items={all}
+            day={day}
+            view={() => {
+              changePlanView('本周')
+              changePlanDay(day)
+              nav('计划')
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  )
+  const navButtons = (phone = false) =>
+    menus.map(([name, Icon]) => (
+      <button
+        className={
+          (view === name && !writer && (phone || name !== '文档' || filter === '全部文档')) ||
+          (name === '文档' && writer)
+            ? 'nav-active'
+            : ''
+        }
+        key={name}
+        onClick={() => nav(name)}
+      >
+        <Icon />
+        <span>{name}</span>
+        {name === '计划' && planCount > 0 && !phone && <em>{planCount}</em>}
+      </button>
+    ))
+  const newFolder = () => {
+    N('')
+    D('folder')
+  }
+  if (!s.ready)
+    return (
+      <div className="splash">
+        <img src="/logo.svg" />
+        正在打开 CloudNotes…
+      </div>
+    )
+  return (
+    <div className={'app ' + (compact ? 'collapsed ' : '') + (writer ? 'in-editor' : '')}>
+      <aside className="side">
+        <button className="brand" onClick={() => nav('今天')}>
+          <img src="/logo.svg" alt="" />
+          CloudNotes
+        </button>
+        <button className="side-search" onClick={() => D('search')}>
+          <Search />
+          搜索<kbd>Ctrl K</kbd>
+        </button>
+        <nav>
+          {navButtons()}
+          <button onClick={moreTemplates}>
+            <LayoutGrid />
+            模板中心
+          </button>
+        </nav>
+        <div className="side-line" />
+        <div className="side-quick">
+          {filters.slice(1, 4).map(([name, Icon]) => (
+            <button
+              key={name}
+              onClick={() => nav('文档', name)}
+              className={!writer && filter === name && view === '文档' ? 'nav-active' : ''}
+            >
+              <Icon />
+              {name}
+              {name === '收件箱' && <em>{recent.filter((e) => e.item.kind === 'memo').length}</em>}
+            </button>
+          ))}
+        </div>
+        <div className="side-title">
+          <span>文件夹</span>
+          <button onClick={newFolder} aria-label="新建文件夹">
+            <Plus />
+          </button>
+        </div>
+        <div className="side-folders">
+          {folders.map((d) => (
+            <button
+              key={d.id}
+              onClick={() => nav('文档', d.id)}
+              className={filter === d.id ? 'nav-active' : ''}
+            >
+              <Folder />
+              <span>{d.title}</span>
+            </button>
+          ))}
+          {!folders.length && (
+            <button onClick={newFolder} className="new-folder">
+              <FolderPlus />
+              新建文件夹
+            </button>
+          )}
+        </div>
+        {tags.length > 0 && (
+          <>
+            <div className="side-title">常用标签</div>
+            <div className="rail-tags">
+              {tags.slice(0, 6).map((tag) => (
+                <button className="tag" key={tag} onClick={() => nav('文档', '#' + tag)}>
+                  # {tag}
+                </button>
+              ))}
+            </div>
+          </>
+        )}
+        <div className="bottom-side">
+          <button onClick={() => nav('文档', '回收站')}>
+            <Trash2 />
+            回收站
+          </button>
+          <button className="profile" onClick={() => D(s.account ? 'settings' : 'login')}>
+            <div className="avatar">{s.account ? s.account.email.charAt(0).toUpperCase() : <Cloud />}</div>
+            <div className="grow">
+              <b>{s.account?.email || '登录 / 注册'}</b>
+              <small>{s.account ? '个人空间' : '登录后跨设备同步'}</small>
+            </div>
+            <ChevronsUpDown />
+          </button>
+        </div>
+      </aside>
+      <div className="workspace">
+        {s.storageError && (
+          <button className="alert-band" onClick={backup}>
+            {s.error} · 导出备份
+          </button>
+        )}
+        {s.expired && (
+          <button className="alert-band" onClick={login}>
+            账号已退出，请重新登录后同步
+          </button>
+        )}
+        {show && !show.deleted ? (
+          <Writer
+            key={show.id}
+            item={show}
+            focus={writer?.focus}
+            back={() => W(null)}
+            edit={edit}
+            login={login}
+          />
+        ) : (
+          <>
+            <header className="topbar">
+              <div className="row">
+                <button className="icon desktop" aria-label="切换侧栏" onClick={() => collapse(!compact)}>
+                  <PanelLeft />
+                </button>
+                <button className="brand phone" onClick={() => nav('今天')}>
+                  <img src="/logo.svg" alt="" />
+                  CloudNotes
+                </button>
+                <span className="crumb desktop">
+                  个人空间 <ChevronRight />{' '}
+                  <strong>{view === '文档' && filter !== '全部文档' ? nameOfFilter : view}</strong>
+                </span>
+              </div>
+              <div className="row tight">
+                <SyncStatus login={login} />
+                <span className="divider desktop" />
+                <button
+                  className="icon desktop"
+                  title="个性化"
+                  aria-label="个性化"
+                  onClick={() => D('design')}
+                >
+                  <Palette />
+                </button>
+                <button className="icon phone" onClick={() => D('search')} aria-label="搜索">
+                  <Search />
+                </button>
+                <button className="icon" aria-label="账户与设置" onClick={() => D('settings')}>
+                  <Settings />
+                </button>
+                <button className="primary new-top" onClick={() => D('new')} aria-label="新建文档">
+                  <Plus />
+                  <span>新建文档</span>
+                  <ChevronDown className="desktop" />
+                </button>
+              </div>
+            </header>
+            <main className="workspace-inner">
+              {view === '今天' ? (
+                today
+              ) : view === '计划' ? (
+                <Planner
+                  key={day}
+                  {...{ items: all, open, edit }}
+                  date={planDay}
+                  changeDate={changePlanDay}
+                  filter={planView}
+                  changeFilter={changePlanView}
+                />
+              ) : (
+                <div className="library">
+                  <div className="page-title row between">
+                    <h1>文档库</h1>
+                    <div className="row">
+                      <button className="soft" onClick={importMd}>
+                        <Upload />
+                        导入
+                      </button>
+                      <button className="soft" aria-label="新建文件夹" onClick={newFolder}>
+                        <FolderPlus />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="library-tools">
+                    <div className="search-input">
+                      <Search />
+                      <input
+                        aria-label="搜索文档库"
+                        placeholder="搜索标题、正文或标签"
+                        value={query}
+                        onChange={(e) => Q(e.target.value)}
+                      />
+                      {query && (
+                        <button className="icon" aria-label="清除搜索" onClick={() => Q('')}>
+                          <X />
+                        </button>
+                      )}
+                    </div>
+                    <label className="sort-control">
+                      <ArrowDownWideNarrow />
+                      <select
+                        aria-label="排序方式"
+                        value={sort}
+                        onChange={(e) => {
+                          sortBy(e.target.value)
+                          localStorage.setItem('cn-sort', e.target.value)
+                        }}
+                      >
+                        <option value="edited">最近编辑</option>
+                        <option value="created">最近创建</option>
+                        <option value="name">标题顺序</option>
+                        <option value="star">收藏优先</option>
+                      </select>
+                    </label>
+                    <div className="switch view-modes">
+                      {(
+                        [
+                          ['list', List, '列表视图'],
+                          ['grid', LayoutGrid, '卡片视图'],
+                        ] as const
+                      ).map(([value, Icon, label]) => (
+                        <button
+                          key={value}
+                          title={label}
+                          aria-label={label}
+                          aria-pressed={layout === value}
+                          onClick={() => {
+                            L(value)
+                            localStorage.setItem('cn-layout', value)
+                          }}
+                        >
+                          <Icon />
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="tabs">
+                    {filters.map(([name, Icon]) => (
+                      <button
+                        key={name}
+                        aria-pressed={filter === name}
+                        onClick={() => {
+                          F(name)
+                          showType('all')
+                        }}
+                      >
+                        <Icon />
+                        {name}
+                      </button>
+                    ))}
+                  </div>
+                  {(!!folders.length || !!tags.length) && (
+                    <div className="row wrap extra-filters">
+                      {folders.map((f) => (
+                        <button
+                          className="chip"
+                          key={f.id}
+                          aria-pressed={filter === f.id}
+                          onClick={() => F(filter === f.id ? '全部文档' : f.id)}
+                        >
+                          <Folder />
+                          {f.title}
+                        </button>
+                      ))}
+                      {tags.map((t) => (
+                        <button
+                          key={t}
+                          className="chip"
+                          aria-pressed={filter === '#' + t}
+                          onClick={() => F(filter === '#' + t ? '全部文档' : '#' + t)}
+                        >
+                          # {t}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="section-title">
+                    <h3>
+                      {nameOfFilter} · {visible.length + tasksInBin.length}
+                    </h3>
+                    <div className="row tight">
+                      {filter !== '收件箱' && (
+                        <select
+                          className="kind-filter"
+                          aria-label="文档类型"
+                          value={type}
+                          onChange={(e) => showType(e.target.value)}
+                        >
+                          <option value="all">全部类型</option>
+                          <option value="rich">普通文档</option>
+                          <option value="md">Markdown</option>
+                          <option value="memo">备忘录</option>
+                        </select>
+                      )}
+                      {folders.some((f) => f.id === filter) && (
+                        <button
+                          className="text-btn"
+                          onClick={() => {
+                            N(nameOfFilter)
+                            D('rename')
+                          }}
+                        >
+                          管理文件夹
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {filter === '回收站' && (
+                    <p className="hint">保留 30 天。恢复时不会自动重新开启提醒或分享链接。</p>
+                  )}
+                  {visible.length > 0 && (
+                    <div
+                      className={
+                        'shelf ' +
+                        (layout === 'grid' && filter !== '回收站' ? 'card-grid' : 'sheet-list surface')
+                      }
+                    >
+                      {visible.map(row)}
+                    </div>
+                  )}
+                  {tasksInBin.map((t) => (
+                    <button key={t.id} className="list-action" onClick={() => open(t.id)}>
+                      <span className="grow">{t.title}</span>恢复任务
+                    </button>
+                  ))}
+                  {!visible.length && !tasksInBin.length && (
+                    <div className="surface empty-library">
+                      <Empty
+                        title={
+                          query ? '没有匹配的文档' : filter === '回收站' ? '回收站为空' : '这里还没有文档'
+                        }
+                      >
+                        {!query && filter !== '回收站' && filter !== '已归档' && (
+                          <div className="row">
+                            <button
+                              className="primary"
+                              onClick={() =>
+                                newDoc({
+                                  kind: filter === '收件箱' || type === 'memo' ? 'memo' : 'doc',
+                                  mode: type === 'md' ? 'md' : 'rich',
+                                })
+                              }
+                            >
+                              <Plus />
+                              新建
+                            </button>
+                            <button className="soft" onClick={moreTemplates}>
+                              <LayoutGrid />
+                              从模板开始
+                            </button>
+                          </div>
+                        )}
+                      </Empty>
+                    </div>
+                  )}
+                </div>
+              )}
+            </main>
+            <nav className="mobile-nav">{navButtons(true)}</nav>
+          </>
+        )}
+      </div>
+      {dialog === 'design' && <DesignPanel design={design} close={() => D('')} />}
+      {dialog === 'gallery' && <Gallery add={newDoc} close={() => D('')} />}
+      {dialog === 'login' && <Auth close={() => D('')} />}
+      {dialog === 'settings' && <Account close={() => D('')} login={login} />}
+      {s.offer && <Merge />}
+      {dialog === 'new' && (
+        <Modal title="新建文档" onClose={() => D('')}>
+          <button className="list-action" onClick={() => newDoc()}>
+            <FilePlus2 />
+            普通文档
+            <ChevronRight />
+          </button>
+          <button className="list-action" onClick={() => newDoc({ mode: 'md' })}>
+            <FileText />
+            Markdown 文档
+            <ChevronRight />
+          </button>
+          <button className="list-action" onClick={() => newDoc({ kind: 'memo', folder: '' })}>
+            <StickyNote />
+            备忘录
+            <ChevronRight />
+          </button>
+          <button className="list-action" onClick={moreTemplates}>
+            <LayoutGrid />
+            从模板创建
+            <ChevronRight />
+          </button>
+          <button className="list-action" onClick={importMd}>
+            <Upload />
+            导入 Markdown 或文本
+          </button>
+        </Modal>
+      )}
+      {dialog === 'search' && (
+        <GlobalSearch entries={docs} items={all} open={open} edit={edit} close={() => D('')} />
+      )}
+      {(dialog === 'folder' || dialog === 'rename') && (
+        <Modal title={dialog === 'folder' ? '新建文件夹' : '管理文件夹'} onClose={() => D('')}>
+          <div className="stack">
+            <input
+              autoFocus
+              placeholder="输入文件夹名称"
+              value={folderName}
+              maxLength={40}
+              onChange={(e) => N(e.target.value)}
+            />
+            <button
+              disabled={!folderName.trim()}
+              className="primary"
+              onClick={() => {
+                const name = folderName.trim()
+                if (folders.some((f) => f.title === name && (dialog === 'folder' || f.id !== filter))) {
+                  alert('文件夹名称重复')
+                  return
+                }
+                const folder =
+                  dialog === 'folder'
+                    ? blank('folder', { title: name })
+                    : { ...s.entries[filter].item, title: name }
+                void put(folder)
+                nav('文档', folder.id)
+              }}
+            >
+              保存
+            </button>
+            {dialog === 'rename' && (
+              <button
+                className="danger text-btn"
+                onClick={() => {
+                  if (confirm('删除此文件夹？所有文档仍会保留。')) {
+                    for (const x of all.filter((t) => t.folder === filter)) void put({ ...x, folder: '' })
+                    void put({ ...s.entries[filter].item, deleted: Date.now() })
+                    nav('文档')
+                  }
+                }}
+              >
+                删除文件夹
+              </button>
+            )}
+          </div>
+        </Modal>
+      )}
+      {menuDoc && (
+        <Modal title="文档操作" onClose={() => M('')}>
+          <h3>{visibleTitle(menuDoc)}</h3>
+          <button
+            className="list-action"
+            onClick={() => {
+              const copy = cloneDoc(menuDoc)
+              copy.title = (visibleTitle(menuDoc) + ' · 副本').slice(0, 600)
+              copy.archived = false
+              copy.star = false
+              copy.tasks = []
+              void put(copy)
+              M('')
+              open(copy.id)
+              notify('已创建副本，未复制计划和分享')
+            }}
+          >
+            <Copy />
+            创建副本
+          </button>
+          <button
+            className="list-action"
+            onClick={() => {
+              void put({ ...menuDoc, star: !menuDoc.star })
+              M('')
+            }}
+          >
+            <Star />
+            {menuDoc.star ? '取消收藏' : '收藏'}
+          </button>
+          <button
+            className="list-action"
+            onClick={() => {
+              O(menuDoc)
+              M('')
+              D('organize')
+            }}
+          >
+            <Folder />
+            移动与标签
+          </button>
+          <button
+            className="list-action"
+            onClick={() => {
+              void put({ ...menuDoc, archived: !menuDoc.archived })
+              M('')
+            }}
+          >
+            <Archive />
+            {menuDoc.archived ? '取消归档' : '归档'}
+          </button>
+          <button
+            className="list-action danger"
+            onClick={() => {
+              O(menuDoc)
+              M('')
+              D('delete')
+            }}
+          >
+            <Trash2 />
+            移到回收站
+          </button>
+        </Modal>
+      )}
+      {dialog === 'organize' && organization && (
+        <Organize item={organization} save={(x) => void put(x)} close={() => D('')} />
+      )}
+      {dialog === 'delete' && organization && (
+        <DeleteDialog d={organization} close={() => D('')} finish={() => D('')} />
+      )}
+      {goal && <TaskDialog initial={goal} close={() => setGoal(null)} />}
+      <Reminders open={open} edit={edit} />
+    </div>
+  )
+}
+function GlobalSearch({
+  entries,
+  items,
+  open,
+  edit,
+  close,
+}: {
+  entries: Entry[]
+  items: Item[]
+  open: ViewDoc
+  edit: EditTask
+  close: () => void
+}) {
+  const [query, Q] = useState('')
+  const [taskLimit, limitTasks] = useState(6)
+  const [docLimit, limitDocs] = useState(50)
+  const matches = query.trim()
+    ? pairs(items).filter(({ t }) => t.text.toLowerCase().includes(query.trim().toLowerCase()))
+    : []
+  const found = entries.filter(
+    (e) =>
+      !e.item.deleted &&
+      (e.item.title + ' ' + e.item.body + ' ' + e.item.tags.join(' '))
+        .toLowerCase()
+        .includes(query.trim().toLowerCase()),
+  )
+  return (
+    <Modal title="搜索" onClose={close} wide>
+      <div className="search-input">
+        <Search />
+        <input
+          autoFocus
+          aria-label="搜索文档和计划"
+          placeholder="搜索文档、正文、标签或待办…"
+          value={query}
+          onChange={(e) => {
+            Q(e.target.value)
+            limitTasks(6)
+            limitDocs(50)
+          }}
+        />
+      </div>
+      {query.trim() && matches.length > 0 && (
+        <>
+          <p className="hint">计划 · {matches.length}</p>
+          {matches.slice(0, taskLimit).map(({ item, t }) => (
+            <button
+              className="list-action"
+              key={item.id + t.id}
+              onClick={() => {
+                close()
+                edit(item, t)
+              }}
+            >
+              {t.done ? <CheckCircle2 /> : <ListChecks />}
+              <span className="grow">{t.text}</span>
+              <small>{t.date || '未安排'}</small>
+            </button>
+          ))}
+          {matches.length > taskLimit && (
+            <button className="text-btn" onClick={() => limitTasks(taskLimit + 10)}>
+              更多计划
+              <ChevronRight />
+            </button>
+          )}
+        </>
+      )}
+      <p className="hint">{query ? found.length + ' 篇文档' : '最近编辑'}</p>
+      {found.slice(0, docLimit).map((entry) => (
+        <DocRow key={entry.item.id} {...{ entry, open, query }} />
+      ))}
+      {found.length > docLimit && (
+        <button className="text-btn" onClick={() => limitDocs(docLimit + 50)}>
+          更多文档
+          <ChevronRight />
+        </button>
+      )}
+      {!found.length && !(query.trim() && matches.length) && <Empty title="没有找到相关内容" />}
+    </Modal>
+  )
+}
+function App() {
+  const { space } = useWorkspace()
+  return (
+    <>
+      <Workspace key={space} />
+      <Toast />
+    </>
+  )
+}
+const root = createRoot(document.getElementById('root')!)
+const match = location.pathname.match(/^\/s\/([\w-]+)$/)
+if (match) root.render(<PublicPage token={match[1]} />)
+else {
+  root.render(<App />)
+  boot().catch((e) =>
+    root.render(
+      <main className="published">
+        <h1>暂时无法使用本机存储</h1>
+        <p>请在允许网站保存数据的普通浏览器窗口中打开。{e.message}</p>
+        <button onClick={() => location.reload()}>重试</button>
+      </main>,
+    ),
+  )
+}
+if (!native && 'serviceWorker' in navigator && import.meta.env.PROD)
+  navigator.serviceWorker.register('/sw.js').catch(() => notify('离线启动不可用，请检查连接'))

@@ -1,0 +1,15 @@
+node_modules/
+dist/
+release/
+data/
+*.log
+.env
+*.sqlite*
+*.pem
+.verify/
+*.local
+downloads/
+*.p12
+*.jks
+*.dpapi
+*.keystore
