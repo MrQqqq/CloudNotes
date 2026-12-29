@@ -464,6 +464,10 @@ export function decline() {
 }
 export async function signOut(erase?: string) {
   const prev = state.space
+  const teamKey = prev + ':team:'
+  if (await (await localDB).count('meta', IDBKeyRange.bound(teamKey, teamKey + '~'))) {
+    throw Error('协作空间有未同步的草稿，请先同步或导出并移除草稿')
+  }
   if (!state.expired) {
     await flush()
     if (erase) await api('account', { action: 'erase', password: erase })

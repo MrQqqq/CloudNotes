@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
 /** Only native code handles the session cookie. Android's default TLS checks remain enabled. */
 final class SyncTransport {
     private static final Pattern API = Pattern.compile(
-        "(?:health|me|auth|code|devices|account|drop|logout|pull\\?after=[0-9]+|save|history/[a-zA-Z0-9_-]+(?:/[0-9]+)?|shares?|revoke|notifications|read/[a-zA-Z0-9_-]+)");
+        "(?:health|me|auth|code|team|team/live|devices|account|drop|logout|pull\\?after=[0-9]+|save|history/[a-zA-Z0-9_-]+(?:/[0-9]+)?|shares?|revoke|notifications|read/[a-zA-Z0-9_-]+)");
     private static final Pattern SESSION = Pattern.compile("^xy_session=([a-zA-Z0-9_-]*)(?:;|$)");
     static final class Reply {
         final int status;

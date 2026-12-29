@@ -44,3 +44,17 @@ export function pendingByDay(all: { t: Pick<Task, 'date' | 'due' | 'done'> }[]) 
 export function plannedForWeek(t: Pick<Task, 'date' | 'due' | 'goal'>, start: string, end: string) {
   return t.goal ? t.goal === start : [t.date, t.due].some((date) => date >= start && date <= end)
 }
+
+// Team tasks only have one deadline. Keep undated work visible in its own view.
+export function teamTaskInView(
+  w: { due: string; status: string },
+  filter: string,
+  date: string,
+  today = iso(),
+) {
+  if (filter === '我的分工') return true
+  if (filter === '未安排') return !w.due
+  if (filter === '未来 7 天') return w.due > today && w.due <= shift(today, 7)
+  if (filter === '本周') return w.due >= monday(date) && w.due <= shift(monday(date), 6)
+  return w.due === date || (date === today && w.status !== 'done' && !!w.due && w.due < today)
+}

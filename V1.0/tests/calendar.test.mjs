@@ -43,3 +43,17 @@ test('本周概览和周计划按同一规则统计，优先使用明确设置�
   assert.ok(!belongs('2027-01-04', ''))
   assert.ok(!belongs(start, '', '2027-01-04'))
 })
+
+test('团队分工按截止日进入日、周、月视图，逾期未完成项回到今天', async () => {
+  const { teamTaskInView } = await import('../src/calendar.ts')
+  const day = '2026-12-29'
+  const match = (due, filter = '当天', status = 'todo') => teamTaskInView({ due, status }, filter, day, day)
+  assert.ok(match(day, '月历'))
+  assert.ok(match('2026-12-28'))
+  assert.ok(!match('2026-12-28', '当天', 'done'))
+  assert.ok(match('', '未安排'))
+  assert.ok(match('2027-01-03', '本周'))
+  assert.ok(!match('2027-01-04', '本周'))
+  assert.ok(match('2027-01-05', '未来 7 天'))
+  assert.ok(match('', '我的分工'))
+})

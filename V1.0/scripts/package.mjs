@@ -6,7 +6,15 @@ import { zipSync, strToU8 } from 'fflate'
 
 const cwd = process.cwd()
 const output = resolve(process.env.XY_OUTPUT || '../output')
-const runtime = ['express', 'cookie-parser', 'express-rate-limit', 'web-push', 'nodemailer', 'zod']
+const runtime = [
+  'express',
+  'cookie-parser',
+  'express-rate-limit',
+  'web-push',
+  'nodemailer',
+  'zod',
+  '@codemirror/state',
+]
 const lock = JSON.parse(readFileSync('package-lock.json', 'utf8'))
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
 const short = {
@@ -82,7 +90,7 @@ function pack(name, base, paths, extra = {}) {
     files['启动CloudNotes.cmd'] = strToU8(
       readFileSync('启动CloudNotes.cmd', 'utf8').replace(/\r?\n/g, '\r\n'),
     )
-  const filename = 'CloudNotes-V1.1-' + name + '.zip'
+  const filename = 'CloudNotes-V2.0-' + name + '.zip'
   const data = zipSync(files, { level: 5 })
   writeFileSync(join(output, filename), data)
   checks.push(createHash('sha256').update(data).digest('hex') + '  ' + filename)
@@ -138,10 +146,10 @@ if (process.platform === 'win32' && process.arch === 'x64') {
   })
 }
 if (existsSync('downloads/CloudNotes.apk')) {
-  const filename = 'CloudNotes-V1.1-Android.apk'
+  const filename = 'CloudNotes-V2.0-Android.apk'
   const apk = readFileSync('downloads/CloudNotes.apk')
   writeFileSync(join(output, filename), apk)
   checks.push(createHash('sha256').update(apk).digest('hex') + '  ' + filename)
 }
-writeFileSync(join(output, 'CloudNotes-V1.1-SHA256.txt'), checks.join('\n') + '\n')
+writeFileSync(join(output, 'CloudNotes-V2.0-SHA256.txt'), checks.join('\n') + '\n')
 console.log('Output: ' + output)

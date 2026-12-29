@@ -122,6 +122,21 @@ test('Android Java 网络代码经应用接口登录、同步中文和图片、�
   await desktop.save({ ...pushed.item, body: '在电脑接着写' }, pushed.seq)
   await app.flush()
   assert.equal(app.current().entries[doc.id].item.body, '在电脑接着写')
+  const team = await app.api('team', {
+    action: 'create',
+    title: '双端会议',
+    source: doc.id,
+    seq: app.current().entries[doc.id].seq,
+  })
+  const webRoom = await desktop.api('team/live', { room: team.id, tab: 'web', after: -1 })
+  assert.equal(webRoom.doc.body, '在电脑接着写')
+  const { TeamBuffer } = await import('../src/teamSync.ts')
+  const buf = new TeamBuffer({ ...webRoom.doc, seq: webRoom.seq, pending: [] })
+  buf.change({ title: buf.title, body: buf.body + '，安卓补充' }, app.uid())
+  await app.api('team/live', { room: team.id, tab: 'phone', after: 0, change: buf.next() })
+  const afterMobile = await desktop.api('team/live', { room: team.id, tab: 'web', after: -1 })
+  assert.equal(afterMobile.doc.body, '在电脑接着写，安卓补充')
+  assert.ok(calls.includes('team/live'))
   await app.signOut()
   assert.equal(session, '')
   assert.ok(calls.includes('save') && calls.includes('logout'))

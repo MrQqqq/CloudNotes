@@ -2,7 +2,7 @@
 param([switch]$CreateSigningKey)
 $ErrorActionPreference='Stop'
 $project=(Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
-$homeDir=Split-Path -Parent $project
+$homeDir=if($env:CLOUDNOTES_BUILD_HOME){$env:CLOUDNOTES_BUILD_HOME}else{Split-Path -Parent $project}
 $jdk=if($env:JAVA_HOME){$env:JAVA_HOME}else{(Get-ChildItem -Path (Join-Path $homeDir 'toolchain\jdk*') -Directory | Select-Object -First 1).FullName}
 $sdk=if($env:ANDROID_HOME){$env:ANDROID_HOME}else{Join-Path $homeDir 'toolchain\android-sdk'}
 $bt=Join-Path $sdk 'build-tools\36.0.0'

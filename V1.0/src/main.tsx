@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Sun,
+  Users,
   NotebookText,
   CalendarCheck2,
   Search,
@@ -68,6 +69,10 @@ import './style.css'
 import { native } from './native'
 import { Welcome, Templates, Gallery, Overview, useDesign, DesignPanel, Artwork } from './desk'
 import './workspace.css'
+import { Assigned, TeamHub, CreateRoom } from './teamHub'
+import { useTeam, type Location as TeamLocation } from './teamClient'
+import { TeamRoom } from './teamRoom'
+import './collaboration.css'
 function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => void }) {
   const [mode, modeTo] = useState<'memo' | 'md' | 'task'>('memo')
   const [large, expand] = useState(false)
@@ -372,6 +377,7 @@ const menus = [
   ['今天', Sun],
   ['文档', NotebookText],
   ['计划', CalendarCheck2],
+  ['协作', Users],
 ] as const
 const filters = [
   ['全部文档', Files],
@@ -383,6 +389,17 @@ const filters = [
 function Workspace() {
   const s = useWorkspace()
   const design = useDesign(s.space)
+  const team = useTeam(s.account?.id)
+  const [room, route] = useState<TeamLocation | null>(null)
+  function openRoom(where: TeamLocation) {
+    nav('协作')
+    route(where)
+  }
+  function closeRoom() {
+    route(null)
+    void team.refresh()
+    window.scrollTo(0, 0)
+  }
   const [layout, L] = useState(localStorage.getItem('cn-layout') || 'list')
   const [sort, sortBy] = useState(localStorage.getItem('cn-sort') || 'edited')
   const [type, showType] = useState('all')
@@ -419,6 +436,7 @@ function Workspace() {
   }, [])
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (room) return
       if (e.ctrlKey || e.metaKey) {
         if (e.key === 'k') {
           e.preventDefault()
@@ -432,14 +450,16 @@ function Workspace() {
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [s.storageError])
+  }, [s.storageError, room])
   useEffect(() => {
     window.scrollTo(0, 0)
   }, [view, show?.id])
   useEffect(() => {
-    document.title = (show?.title || view) + ' · CloudNotes'
-  }, [view, show?.title])
+    document.title = (room ? '协作文档' : show?.title || view) + ' · CloudNotes'
+  }, [view, show?.title, room])
   function nav(name: string, f = '全部文档') {
+    route(null)
+    if (name === '协作') void team.refresh()
     V(name)
     F(f)
     showType('all')
@@ -454,6 +474,7 @@ function Workspace() {
     window.cloudNotesBack = () => {
       const opened = Array.from(document.querySelectorAll<HTMLDialogElement>('dialog[open]')).at(-1)
       if (opened) opened.dispatchEvent(new Event('cancel', { cancelable: true }))
+      else if (room) window.dispatchEvent(new Event('team-back'))
       else if (writer) W(null)
       else if (view !== '今天') nav('今天')
       else return false
@@ -462,7 +483,7 @@ function Workspace() {
     return () => {
       delete window.cloudNotesBack
     }
-  }, [writer, view])
+  }, [writer, view, room])
   const open: ViewDoc = (id, focus) => {
     const found = current().entries[id]?.item
     if (!found) return
@@ -605,6 +626,7 @@ function Workspace() {
             date={homeDay}
             changeDate={changeHomeDay}
           />
+          <Assigned team={team} open={openRoom} compact />
           <Overview
             items={all}
             day={day}
@@ -632,6 +654,9 @@ function Workspace() {
       >
         <Icon />
         <span>{name}</span>
+        {name === '协作' && !!team.invitations.length && (
+          <em className="invitation-count">{team.invitations.length}</em>
+        )}
         {name === '计划' && planCount > 0 && !phone && <em>{planCount}</em>}
       </button>
     ))
@@ -646,6 +671,8 @@ function Workspace() {
         正在打开 CloudNotes…
       </div>
     )
+  if (room && s.account)
+    return <TeamRoom key={room.id} where={room} account={s.account.id} exit={closeRoom} />
   return (
     <div className={'app ' + (compact ? 'collapsed ' : '') + (writer ? 'in-editor' : '')}>
       <aside className="side">
@@ -745,6 +772,7 @@ function Workspace() {
             key={show.id}
             item={show}
             focus={writer?.focus}
+            collaborate={() => D(s.account ? 'team-copy' : 'login')}
             back={() => W(null)}
             edit={edit}
             login={login}
@@ -761,7 +789,7 @@ function Workspace() {
                   CloudNotes
                 </button>
                 <span className="crumb desktop">
-                  个人空间 <ChevronRight />{' '}
+                  {view === '协作' ? '团队空间' : '个人空间'} <ChevronRight />{' '}
                   <strong>{view === '文档' && filter !== '全部文档' ? nameOfFilter : view}</strong>
                 </span>
               </div>
@@ -782,9 +810,13 @@ function Workspace() {
                 <button className="icon" aria-label="账户与设置" onClick={() => D('settings')}>
                   <Settings />
                 </button>
-                <button className="primary new-top" onClick={() => D('new')} aria-label="新建文档">
+                <button
+                  className="primary new-top"
+                  onClick={() => D(view === '协作' ? (s.account ? 'team-new' : 'login') : 'new')}
+                  aria-label={view === '协作' ? '新建协作' : '新建文档'}
+                >
                   <Plus />
-                  <span>新建文档</span>
+                  <span>{view === '协作' ? '新建协作' : '新建文档'}</span>
                   <ChevronDown className="desktop" />
                 </button>
               </div>
@@ -792,8 +824,18 @@ function Workspace() {
             <main className="workspace-inner">
               {view === '今天' ? (
                 today
+              ) : view === '协作' ? (
+                <TeamHub
+                  team={team}
+                  account={s.account?.id}
+                  login={login}
+                  create={() => D('team-new')}
+                  open={openRoom}
+                />
               ) : view === '计划' ? (
                 <Planner
+                  team={team}
+                  openRoom={openRoom}
                   key={day}
                   {...{ items: all, open, edit }}
                   date={planDay}
@@ -994,6 +1036,9 @@ function Workspace() {
           </>
         )}
       </div>
+      {(dialog === 'team-copy' || dialog === 'team-new') && (
+        <CreateRoom source={dialog === 'team-copy' ? show : undefined} close={() => D('')} open={openRoom} />
+      )}
       {dialog === 'design' && <DesignPanel design={design} close={() => D('')} />}
       {dialog === 'gallery' && <Gallery add={newDoc} close={() => D('')} />}
       {dialog === 'login' && <Auth close={() => D('')} />}
@@ -1014,6 +1059,11 @@ function Workspace() {
           <button className="list-action" onClick={() => newDoc({ kind: 'memo', folder: '' })}>
             <StickyNote />
             备忘录
+            <ChevronRight />
+          </button>
+          <button className="list-action" onClick={() => D(s.account ? 'team-new' : 'login')}>
+            <Users />
+            协作文档
             <ChevronRight />
           </button>
           <button className="list-action" onClick={moreTemplates}>
@@ -1079,6 +1129,17 @@ function Workspace() {
       {menuDoc && (
         <Modal title="文档操作" onClose={() => M('')}>
           <h3>{visibleTitle(menuDoc)}</h3>
+          <button
+            className="list-action"
+            onClick={() => {
+              M('')
+              open(menuDoc.id)
+              D(s.account ? 'team-copy' : 'login')
+            }}
+          >
+            <Users />
+            创建协作副本
+          </button>
           <button
             className="list-action"
             onClick={() => {

@@ -1,6 +1,6 @@
 {
   "name": "cloudnotes",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "description": "CloudNotes · 个人文档与计划",
   "scripts": {
     "start": "node --env-file-if-exists=.env server/index.mjs",
@@ -12,6 +12,7 @@
   "type": "module",
   "private": true,
   "dependencies": {
+    "@codemirror/state": "^6.7.6",
     "@tiptap/extension-image": "^3.35.3",
     "@tiptap/extension-placeholder": "^3.35.3",
     "@tiptap/extension-table": "^3.35.3",

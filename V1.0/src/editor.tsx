@@ -1,4 +1,4 @@
-import { Maximize, Minimize, Columns2, PanelTopOpen } from 'lucide-react'
+import { Users, Maximize, Minimize, Columns2, PanelTopOpen } from 'lucide-react'
 import { useEffect, useState, useRef, type ReactNode, useDeferredValue } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
@@ -182,8 +182,15 @@ export function DeleteDialog({ d, close, finish }: { d: Item; close: () => void;
     </Modal>
   )
 }
-type Props = { item: Item; back: () => void; edit: EditTask; login: () => void; focus?: string }
-export function Writer({ item, back, edit, login, focus }: Props) {
+type Props = {
+  item: Item
+  collaborate: () => void
+  back: () => void
+  edit: EditTask
+  login: () => void
+  focus?: string
+}
+export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
   const state = useWorkspace()
   const [dialog, D] = useState(''),
     [preview, V] = useState(false),
@@ -581,6 +588,14 @@ export function Writer({ item, back, edit, login, focus }: Props) {
             item.star,
           )}
           <button
+            className="icon desktop"
+            title="创建协作副本"
+            aria-label="创建协作副本"
+            onClick={collaborate}
+          >
+            <Users />
+          </button>
+          <button
             className="primary share-button"
             aria-label="分享"
             onClick={() =>
@@ -694,6 +709,16 @@ export function Writer({ item, back, edit, login, focus }: Props) {
       </div>
       {dialog === 'more' && (
         <Modal title="文档操作" onClose={() => D('')}>
+          <button
+            className="list-action"
+            onClick={() => {
+              D('')
+              collaborate()
+            }}
+          >
+            <Users />
+            创建协作副本
+          </button>
           <button
             className="list-action"
             onClick={() => {

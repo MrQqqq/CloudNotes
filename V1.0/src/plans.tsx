@@ -1,4 +1,7 @@
 import { pendingByDay, monthDays, shiftMonth, plannedForWeek } from './calendar'
+import { teamTaskInView } from './calendar'
+import { steps, late, type Team, type OpenRoom } from './teamClient'
+import { WorkIcon } from './teamHub'
 import { useState, useEffect } from 'react'
 import {
   Bell,
@@ -228,6 +231,8 @@ type Props = {
   changeDate: (value: string) => void
   filter?: string
   changeFilter?: (value: string) => void
+  team?: Team
+  openRoom?: OpenRoom
 }
 export function Planner({
   items,
@@ -238,12 +243,14 @@ export function Planner({
   changeDate: D,
   filter = '当天',
   changeFilter: F,
+  team,
+  openRoom,
 }: Props) {
   const [goal, G] = useState<string | null>(null)
   const [unfinished, hideDone] = useState(false)
   const [quick, setQuick] = useState('')
   const monthly = filter === '月历'
-  const all = pairs(items)
+  const all = filter === '我的分工' ? [] : pairs(items)
   const start = monday(date)
   const weekEnd = shift(start, 6)
   const week = items.find((d) => !d.deleted && d.kind === 'week' && d.week === start)
@@ -261,9 +268,14 @@ export function Planner({
         (a.t.date || a.t.due).localeCompare(b.t.date || b.t.due) ||
         (a.t.at || Infinity) - (b.t.at || Infinity),
     )
-  const done = list.filter((x) => x.t.done).length
+  const work = team?.mine.filter((w) => teamTaskInView(w, filter, date)) || []
+  const shownWork = work.filter((t) => !unfinished || t.status !== 'done')
+  const total = list.length + work.length
+  const done = list.filter((x) => x.t.done).length + work.filter((w) => w.status === 'done').length
   const shown = unfinished ? list.filter(({ t }) => !t.done) : list
   const counts = pendingByDay(all)
+  for (const w of team?.mine || [])
+    if (w.due && w.status !== 'done') counts.set(w.due, (counts.get(w.due) || 0) + 1)
   function makeTask(text: string) {
     const t = task(text, filter === '未安排' ? '' : filter === '未来 7 天' ? shift(iso(), 1) : date)
     if (filter === '本周') t.goal = start
@@ -294,7 +306,14 @@ export function Planner({
             </button>
           </div>
           <div className="tabs">
-            {['当天', '未来 7 天', '未安排', '本周', '月历'].map((f) => (
+            {[
+              '当天',
+              '未来 7 天',
+              '未安排',
+              '本周',
+              '月历',
+              ...(team?.mine.length || filter === '我的分工' ? ['我的分工'] : []),
+            ].map((f) => (
               <button
                 aria-pressed={f === filter}
                 key={f}
@@ -398,14 +417,14 @@ export function Planner({
                 </button>
               )}
               <small>
-                <b>{done}</b> / {list.length}
+                <b>{done}</b> / {total}
               </small>
             </div>
           </div>
           <div className="track">
-            <div style={{ width: (list.length ? (100 * done) / list.length : 0) + '%' }} />
+            <div style={{ width: (total ? (100 * done) / total : 0) + '%' }} />
           </div>
-          {!small && (
+          {!small && filter !== '我的分工' && (
             <form
               className="quick-task"
               onSubmit={(e) => {
@@ -443,15 +462,40 @@ export function Planner({
               </button>
             </form>
           )}
-          {!shown.length ? (
-            <Empty
-              title={list.length ? '计划已全部完成' : small ? '这一天还没有计划' : '暂无计划'}
-              hint={small || list.length ? undefined : '可直接新建，也可以从文档中挑选一句加入计划。'}
+          {shownWork.map((w) => (
+            <button
+              key={w.id}
+              className="assigned-line planner-work"
+              onClick={() => openRoom?.({ id: w.room, section: 'tasks', task: w.id })}
             >
-              <button className="text-btn" onClick={add}>
-                <Plus />
-                添加计划
-              </button>
+              <WorkIcon work={w} />
+              <div className="grow">
+                <b>{w.text}</b>
+                <small>
+                  团队 · {team?.rooms.find((r) => r.id === w.room)?.title || '未命名'} · {steps[w.status]}
+                </small>
+              </div>
+              <small className={late(w) ? 'warning' : ''}>
+                {late(w) ? '已逾期 ' : ''}
+                {w.due || '未安排'}
+              </small>
+            </button>
+          ))}
+          {!shown.length && !shownWork.length ? (
+            <Empty
+              title={total ? '计划已全部完成' : small ? '这一天还没有计划' : '暂无计划'}
+              hint={
+                small || total || filter === '我的分工'
+                  ? undefined
+                  : '可直接新建，也可以从文档中挑选一句加入计划。'
+              }
+            >
+              {filter !== '我的分工' && (
+                <button className="text-btn" onClick={add}>
+                  <Plus />
+                  添加计划
+                </button>
+              )}
             </Empty>
           ) : (
             shown.map(({ item, t }) => (
