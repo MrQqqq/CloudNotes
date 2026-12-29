@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import {
   Sun,
+  BookOpen,
   Users,
   NotebookText,
   CalendarCheck2,
@@ -73,6 +74,8 @@ import { Assigned, TeamHub, CreateRoom } from './teamHub'
 import { useTeam, type Location as TeamLocation } from './teamClient'
 import { TeamRoom } from './teamRoom'
 import './collaboration.css'
+import { Books } from './books'
+
 function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => void }) {
   const [mode, modeTo] = useState<'memo' | 'md' | 'task'>('memo')
   const [large, expand] = useState(false)
@@ -378,6 +381,7 @@ const menus = [
   ['文档', NotebookText],
   ['计划', CalendarCheck2],
   ['协作', Users],
+  ['电子书', BookOpen],
 ] as const
 const filters = [
   ['全部文档', Files],
@@ -810,19 +814,23 @@ function Workspace() {
                 <button className="icon" aria-label="账户与设置" onClick={() => D('settings')}>
                   <Settings />
                 </button>
-                <button
-                  className="primary new-top"
-                  onClick={() => D(view === '协作' ? (s.account ? 'team-new' : 'login') : 'new')}
-                  aria-label={view === '协作' ? '新建协作' : '新建文档'}
-                >
-                  <Plus />
-                  <span>{view === '协作' ? '新建协作' : '新建文档'}</span>
-                  <ChevronDown className="desktop" />
-                </button>
+                {view !== '电子书' && (
+                  <button
+                    className="primary new-top"
+                    onClick={() => D(view === '协作' ? (s.account ? 'team-new' : 'login') : 'new')}
+                    aria-label={view === '协作' ? '新建协作' : '新建文档'}
+                  >
+                    <Plus />
+                    <span>{view === '协作' ? '新建协作' : '新建文档'}</span>
+                    <ChevronDown className="desktop" />
+                  </button>
+                )}
               </div>
             </header>
             <main className="workspace-inner">
-              {view === '今天' ? (
+              {view === '电子书' ? (
+                <Books space={s.space} />
+              ) : view === '今天' ? (
                 today
               ) : view === '协作' ? (
                 <TeamHub

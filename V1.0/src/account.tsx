@@ -425,6 +425,7 @@ export function Settings({ close, login }: { close: () => void; login: () => voi
             </>
           )}
           {btn('导出完整备份', <Download />, backup)}
+          <small>个人备份不含协作空间和本机电子书。</small>
           {btn('从备份导入', <Upload />, async () => {
             try {
               const n = await restore(await chooseFile('.json'))
@@ -460,7 +461,7 @@ export function Settings({ close, login }: { close: () => void; login: () => voi
               )}
             </>
           )}
-          <p className="hint">CloudNotes 2.0.0 · 当前空间 {Object.keys(s.entries).length} 条记录</p>
+          <p className="hint">CloudNotes 2.1.0 · 当前空间 {Object.keys(s.entries).length} 条记录</p>
         </>
       )}
       {tab === '同步服务地址' && <ServerForm />}

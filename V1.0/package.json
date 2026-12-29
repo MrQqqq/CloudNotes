@@ -1,6 +1,6 @@
 {
   "name": "cloudnotes",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "CloudNotes · 个人文档与计划",
   "scripts": {
     "start": "node --env-file-if-exists=.env server/index.mjs",
@@ -43,6 +43,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",
+    "@xmldom/xmldom": "^0.9.12",
     "fake-indexeddb": "^6.2.9",
     "prettier": "^3.10.3",
     "typescript": "^5.9.3",
