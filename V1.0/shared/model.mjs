@@ -41,6 +41,7 @@ export function visibleTitle(item) {
   return (
     item.title.trim() ||
     item.body
+      .replace(/<\/?(?:u|mark|sup|sub|span)>|<span data-(?:ink|font|layout)="[a-z0-9-]+">/gi, '')
       .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
       .trim()
       .split('\n')[0]

@@ -1,0 +1,295 @@
+.writer-controls {
+  position: sticky;
+  top: 67px;
+  z-index: 3;
+  background: var(--paper);
+  box-shadow: 0 2px 7px #0e3c4705;
+}
+.writer-controls .toolbar {
+  position: relative;
+  top: auto;
+  z-index: 0;
+  justify-content: flex-start;
+  padding: 5px clamp(12px, 2vw, 28px) 7px;
+  gap: 7px;
+}
+.writer-controls .tool-scroll {
+  gap: 2px;
+}
+.writer-controls .plan-btn {
+  margin-left: auto;
+}
+.writer-controls .block-level {
+  margin-inline: 3px;
+}
+.command-bar {
+  position: relative;
+  z-index: 2;
+  background: var(--paper);
+}
+.command-tabs {
+  display: flex;
+  gap: 3px;
+  align-items: center;
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
+}
+.command-tabs::-webkit-scrollbar {
+  display: none;
+}
+.writer-controls .command-tabs {
+  padding: 5px clamp(12px, 2vw, 28px) 0;
+}
+.command-tabs button {
+  padding: 5px 11px;
+  min-height: 32px;
+  font-size: 14px;
+  letter-spacing: 0.02em;
+  font-weight: 500;
+  color: var(--sub);
+  white-space: nowrap;
+  border-radius: 7px;
+  flex-shrink: 0;
+}
+.command-tabs button[aria-expanded='true'] {
+  background: var(--active);
+  color: var(--accent);
+  font-weight: 650;
+}
+.command-popup {
+  width: min(294px, calc(100vw - 24px));
+  position: absolute;
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+  padding: 6px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow:
+    0 16px 45px #0e334121,
+    0 3px 9px #0b29350c;
+  scrollbar-width: thin;
+}
+.command-group + .command-group {
+  border-top: 1px solid var(--line);
+  margin-top: 5px;
+  padding-top: 5px;
+}
+.command-label {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 550;
+  padding: 6px 10px;
+}
+.command-popup button {
+  width: 100%;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 11px;
+  min-height: 37px;
+  font-size: 14px;
+  font-weight: 470;
+  border-radius: 8px;
+  padding: 6px 10px;
+  line-height: 1.4;
+}
+.command-popup button svg {
+  width: 17px;
+  height: 17px;
+  color: var(--muted);
+  flex: none;
+}
+.command-popup button :is(kbd, small, .command-tick) {
+  margin-left: auto;
+}
+.command-popup button small {
+  max-width: 52%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.command-popup button[aria-checked='true'],
+.command-popup button[aria-checked='true'] svg {
+  color: var(--accent);
+}
+.command-popup button[aria-checked='true'] {
+  font-weight: 620;
+  background: var(--soft);
+}
+.command-popup button.danger svg {
+  color: inherit;
+}
+.command-popup button:disabled {
+  opacity: 0.46;
+  cursor: default;
+}
+.command-popup kbd,
+.key-help kbd {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  font: 500 12px/1.5 system-ui;
+  color: var(--muted);
+  padding: 0;
+}
+.command-popup .command-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.command-grid button {
+  flex-direction: column;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  min-height: 60px;
+  padding: 5px 0;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.command-grid button svg {
+  height: 19px;
+  width: 19px;
+}
+.command-grid button kbd {
+  display: none;
+}
+.command-bar button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.font-options {
+  align-items: flex-start;
+}
+.font-options > label {
+  width: 50%;
+}
+.font-sample {
+  border: 1px solid var(--line);
+  background: var(--well);
+  padding: 20px;
+  border-radius: 12px;
+  line-height: 1.6;
+  text-align: center;
+  overflow-wrap: anywhere;
+  min-height: 94px;
+  max-height: 180px;
+  overflow: auto;
+}
+.spacing-options,
+.doc-counts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.spacing-options button,
+.doc-counts > div {
+  background: var(--well);
+  border: 1px solid var(--line);
+  min-height: 46px;
+  padding: 10px 16px;
+  border-radius: 10px;
+}
+.spacing-options button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--active);
+  border-color: var(--accent);
+}
+.doc-counts strong {
+  font-size: 20px;
+}
+.key-help > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 6px;
+  border-top: 1px solid var(--line);
+}
+.copy-full {
+  height: 38vh;
+  width: 100%;
+  resize: vertical;
+}
+.team-paper .command-tabs {
+  padding: 4px 0;
+}
+.team-paper .command-tabs button {
+  padding-inline: 8px;
+}
+.writer .prose :is(h1, h2, h3, h4, h5, h6, p),
+.team-paper .prose :is(h1, h2, h3, h4, h5, h6, p) {
+  scroll-margin-top: 182px;
+}
+@media (hover: hover) {
+  .command-tabs button:hover,
+  .command-popup button:not(:disabled):hover,
+  .spacing-options button:hover {
+    background: var(--well);
+    color: var(--accent);
+  }
+  .command-popup button:not(:disabled):hover svg {
+    color: inherit;
+  }
+}
+@media (max-width: 780px) {
+  .writer-controls {
+    top: 58px;
+  }
+  .writer-controls .command-tabs,
+  .team-paper .command-tabs {
+    padding: 1px 6px 0;
+    gap: 0;
+    justify-content: space-between;
+  }
+  .command-tabs button,
+  .team-paper .command-tabs button {
+    padding: 5px 2px;
+    flex: 1 1 40px;
+    min-width: 34px;
+    min-height: 43px;
+    font-size: 13px;
+  }
+  .writer-controls .toolbar {
+    padding: 3px 9px 5px;
+    gap: 5px;
+  }
+  .writer-controls .tool-scroll {
+    gap: 1px;
+  }
+  .command-popup {
+    width: min(364px, calc(100vw - 32px));
+    padding: 8px;
+  }
+  .command-popup button {
+    min-height: 46px;
+    font-size: 15px;
+  }
+  .command-popup button svg {
+    width: 19px;
+    height: 19px;
+  }
+  .command-grid button {
+    min-height: 62px;
+    font-size: 13px;
+  }
+  .command-popup button kbd {
+    display: none;
+  }
+  .team-paper .command-tabs {
+    padding-inline: 0;
+  }
+  .team-paper .command-tabs button {
+    flex-basis: 37px;
+  }
+}
+@media (pointer: coarse) {
+  .command-tabs button {
+    min-height: 44px;
+  }
+  .command-popup button {
+    min-height: 46px;
+  }
+}

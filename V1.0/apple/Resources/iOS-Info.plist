@@ -48,13 +48,13 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.2.0</string>
+	<string>2.5.0</string>
 	<key>CFBundleSupportedPlatforms</key>
 	<array>
 		<string>iPhoneSimulator</string>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>6</string>
+	<string>11</string>
 	<key>MinimumOSVersion</key>
 	<string>16.0</string>
 	<key>NSAppTransportSecurity</key>

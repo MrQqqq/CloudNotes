@@ -1,68 +1,27 @@
 import { unzipSync } from 'fflate'
+import { formats } from '../shared/bookKinds.mjs'
 
 export type Chapter = { title: string; text: string }
-export type Novel = { title: string; author: string; kind: 'EPUB' | 'TXT' | '短篇'; chapters: Chapter[] }
+export type Novel = {
+  title: string
+  author: string
+  kind: keyof typeof formats | '短篇'
+  chapters: Chapter[]
+}
+// Keep original indices when ranking matches. A title hit should always
+// land at the start, even if the same words recur halfway through the text.
+export function chapterMatches(chapters: Chapter[], term: string) {
+  const titles: { title: string; i: number; hit?: string }[] = [],
+    body: typeof titles = []
+  chapters.forEach(({ title, text }, i) => {
+    if (title.includes(term)) titles.push({ i, title })
+    else if (text.includes(term)) body.push({ i, title, hit: term })
+  })
+  return titles.concat(body)
+}
 export const maxBook = 32 * 1024 * 1024
-export function decodeBook(bytes: Uint8Array) {
-  if (bytes[0] === 255 && bytes[1] === 254) return new TextDecoder('utf-16le').decode(bytes)
-  if (bytes[0] === 254 && bytes[1] === 255) return new TextDecoder('utf-16be').decode(bytes)
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
-  } catch {
-    return new TextDecoder('gb18030').decode(bytes)
-  }
-}
-
-const heading =
-  /^(?:第[零〇一二三四五六七八九十百千万两壹贰叁肆伍陆柒捌玖拾佰仟\d０-９]+[章节回卷部篇集幕话]|(?:楔子|前言|序章?|序言|尾声|后记|番外|引子|终章|作者的话)(?:$|[\s：:·（(一二三四五六七八九十0-9])|(?:chapter|part|book)\s+(?:\d+|[ivxlcdm]+)\b)/i
-function addChapter(chapters: Chapter[], title: string, text: string) {
-  let rest = text.trim(),
-    part = 0
-  if (!rest) return
-  while (rest.length) {
-    if (chapters.length >= 10000) throw Error('章节太多，请分册导入')
-    let end = Math.min(30000, rest.length)
-    if (end < rest.length) {
-      const breakAt = Math.max(rest.lastIndexOf('\n', end), rest.lastIndexOf('。', end))
-      if (breakAt > 18000) end = breakAt + 1
-      if (/[\uD800-\uDBFF]/.test(rest[end - 1])) end--
-    }
-    chapters.push({
-      title: title.slice(0, 150) + (part ? ' · ' + (part + 1) : ''),
-      text: rest.slice(0, end).trim(),
-    })
-    rest = rest.slice(end).trimStart()
-    part++
-  }
-}
-export function parseTxt(bytes: Uint8Array, name: string): Novel {
-  const text = decodeBook(bytes).replace(/\r\n?/g, '\n')
-  if (!text.trim() || text.includes('\0')) throw Error('请导入有正文的 TXT 文本')
-  const chapters: Chapter[] = []
-  splitHeadings(chapters, text, '正文')
-  return { title: name, author: '', kind: 'TXT', chapters }
-}
-
-function splitHeadings(chapters: Chapter[], text: string, initialTitle: string) {
-  let section = initialTitle,
-    lines: string[] = []
-  const start = chapters.length
-  for (const raw of text.split('\n')) {
-    const row = raw.trim()
-    if (!row) continue
-    if (row.length <= 90 && heading.test(row)) {
-      if (lines.length) {
-        addChapter(chapters, section === '正文' ? '卷首' : section, lines.join('\n'))
-        section = row
-      } else if (section === initialTitle) section = row
-      else section = (section + ' · ' + row).slice(0, 150)
-      lines = []
-    } else lines.push(row)
-  }
-  addChapter(chapters, section, lines.join('\n'))
-  if (chapters.length === start) addChapter(chapters, initialTitle, text)
-  else if (!lines.length) addChapter(chapters, section, section)
-}
+import { decodeBook, parseTxt, splitHeadings, heading, isHeading, addChapter } from '../shared/textBook.mjs'
+export { decodeBook, parseTxt }
 
 function xml(bytes: Uint8Array) {
   const source = decodeBook(bytes)
@@ -88,17 +47,114 @@ function xml(bytes: Uint8Array) {
   if (doc.getElementsByTagName('parsererror').length) throw Error('EPUB 章节格式有误')
   return doc
 }
+function unescapePath(path: string) {
+  try {
+    return decodeURIComponent(path)
+  } catch {
+    return path
+  }
+}
 function resolveName(base: string, href: string) {
-  const parts = base.split('/').slice(0, -1)
-  for (const item of decodeURIComponent(href.split('#')[0]).split('/')) {
+  const raw = href.split('#', 1)[0].split('?', 1)[0]
+  if (!raw) return base
+  const parts = raw.startsWith('/') ? [] : base.split('/').slice(0, -1)
+  for (const item of unescapePath(raw).split('/')) {
     if (item === '..') parts.pop()
     else if (item && item !== '.') parts.push(item)
   }
   return parts.join('/')
 }
-const nodes = (d: Document, name: string) => Array.from(d.getElementsByTagNameNS('*', name))
-function content(root: Node) {
-  const parts: string[] = []
+const nodes = (d: Document | Element, name: string) => Array.from(d.getElementsByTagNameNS('*', name))
+function child(parent: Element, name: string) {
+  for (let n = parent.firstChild; n; n = n.nextSibling) {
+    if (n.nodeType === 1 && (n as Element).localName === name) return n as Element
+  }
+}
+const normalize = (s: string) => s.replace(/\s+/g, ' ').trim()
+
+// EPUB links point to a file AND a fragment. Keep both, with the EPUB 3
+// contents navigation taking priority over NCX and unrelated page lists.
+function epubToc(opf: Document, path: string, zip: Record<string, Uint8Array>) {
+  const entries = new Map<string, string>()
+  const navs = new Set<string>(),
+    ncxs = new Set<string>()
+  for (const item of nodes(opf, 'item')) {
+    const href = item.getAttribute('href'),
+      id = item.getAttribute('id')
+    if (!href || !id) continue
+    const file = resolveName(path, href)
+    entries.set(id, file)
+    if (!zip[file]) continue
+    if (item.getAttribute('properties')?.split(/\s+/).includes('nav')) navs.add(file)
+    else if (file.toLowerCase().endsWith('.ncx')) ncxs.add(file)
+  }
+  const toc = new Map<string, Map<string, string>>()
+  let count = 0
+  function link(base: string, href: string | null, label: string | undefined | null) {
+    if (!href || !label || /^(?:\w+:|\/\/)/.test(href)) return
+    const text = normalize(label).slice(0, 150)
+    if (!text) return
+    if (++count > 50000) throw Error('EPUB 目录过长，请分册导入')
+    const file = resolveName(base, href)
+    if (!zip[file]) return
+    const hash = href.indexOf('#')
+    const fragment = hash < 0 ? '' : unescapePath(href.slice(hash + 1))
+    const targets = toc.get(file) ?? new Map<string, string>()
+    if (!targets.has(fragment)) targets.set(fragment, text)
+    toc.set(file, targets)
+  }
+  for (const file of navs) {
+    const doc = xml(zip[file])
+    const lists = nodes(doc, 'nav')
+    const type = (n: Element) =>
+      [
+        n.getAttributeNS('http://www.idpf.org/2007/ops', 'type'),
+        n.getAttribute('epub:type'),
+        n.getAttribute('role'),
+      ]
+        .join(' ')
+        .trim()
+    const main =
+      lists.find((n) => /(?:^|\s)(?:toc|doc-toc)(?:$|\s)/.test(type(n))) ?? lists.find((n) => !type(n))
+    if (!main && lists.length) continue
+    for (const a of nodes(main ?? doc, 'a'))
+      link(file, a.getAttribute('href'), a.textContent?.trim() || a.getAttribute('title'))
+  }
+  for (const file of ncxs) {
+    const doc = xml(zip[file])
+    for (const point of nodes(doc, 'navPoint')) {
+      const target = child(point, 'content')
+      const name = child(point, 'navLabel')
+      if (target && name) link(file, target.getAttribute('src'), name.textContent)
+    }
+  }
+  return { entries, toc }
+}
+
+function epubSections(
+  body: Element,
+  targets: Map<string, string> | undefined,
+  fallback: string,
+  chapters: Chapter[],
+) {
+  const seen = new Set<string>()
+  let title = targets?.get('') || '',
+    pinned = !!title
+  let parts: string[] = []
+  function flush() {
+    const rows = parts
+      .join('')
+      .split('\n')
+      .map((s) => s.trim())
+      .filter(Boolean)
+    parts = []
+    if (!rows.length) return
+    if (title && rows[0] === title && rows.length > 1) rows.shift()
+    const text = rows.join('\n')
+    if (!pinned && rows.some(isHeading) && (!title || heading.test(title) || text.length > 30000)) {
+      splitHeadings(chapters, text, title || '正文')
+    } else addChapter(chapters, title || fallback, text)
+  }
   function visit(n: Node, depth: number) {
     if (depth > 100) throw Error('EPUB 章节结构过深')
     if (n.nodeType === 3 || n.nodeType === 4) {
@@ -106,20 +162,42 @@ function content(root: Node) {
       return
     }
     if (n.nodeType !== 1) return
-    const name = (n as Element).localName.toLowerCase()
-    if (/^(script|style|iframe|svg|object|audio|video|nav|noscript|template|head)$/.test(name)) return
-    const breakLine = /^(p|div|br|section|li|blockquote|h[1-6]|tr|hr|article)$/.test(name)
-    if (breakLine) parts.push('\n')
-    for (let child = n.firstChild; child; child = child.nextSibling) visit(child, depth + 1)
-    if (breakLine) parts.push('\n')
+    const e = n as Element,
+      name = e.localName.toLowerCase()
+    if (
+      /^(script|style|iframe|svg|object|audio|video|nav|noscript|template|head|rt)$/.test(name) ||
+      e.hasAttribute('hidden') ||
+      e.getAttribute('aria-hidden') === 'true' ||
+      /(?:display\s*:\s*none|visibility\s*:\s*hidden)/i.test(e.getAttribute('style') || '')
+    )
+      return
+    const id = [e.getAttribute('id'), e.getAttribute('xml:id'), e.getAttribute('name')].find(
+      (v) => !!v && targets?.has(v) && !seen.has(v),
+    )
+    if (id) {
+      seen.add(id)
+      flush()
+      title = targets!.get(id)!
+      pinned = true
+    }
+    // Use the actual document order. An h1 later in a file must not rename
+    // introductory text or a preceding h2. Anchors nested in h tags still run.
+    const h = /^h[1-6]$/.test(name)
+    if (h && (!pinned || (targets?.size === 1 && parts.some((s) => s.trim() && s.trim() !== title)))) {
+      const label = normalize(e.textContent || '')
+      if (label && label.length <= 150) {
+        flush()
+        title = label
+        pinned = false
+      }
+    }
+    const block = /^(p|div|br|section|li|blockquote|h[1-6]|tr|hr|article)$/.test(name)
+    if (block) parts.push('\n')
+    for (let c = e.firstChild; c; c = c.nextSibling) visit(c, depth + 1)
+    if (block) parts.push('\n')
   }
-  visit(root, 0)
-  return parts
-    .join('')
-    .split('\n')
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .join('\n')
+  visit(body, 0)
+  flush()
 }
 export async function parseEpub(bytes: Uint8Array, name: string): Promise<Novel> {
   let size = 0,
@@ -136,6 +214,14 @@ export async function parseEpub(bytes: Uint8Array, name: string): Promise<Novel>
   })
   const container = zip['META-INF/container.xml']
   if (!container) throw Error('无法读取 EPUB 目录')
+  const encryption = zip['META-INF/encryption.xml']
+  if (
+    encryption &&
+    nodes(xml(encryption), 'CipherReference').some((n) =>
+      /\.(?:x?html?|xht|opf)(?:[?#]|$)/i.test(n.getAttribute('URI') || ''),
+    )
+  )
+    throw Error('这本 EPUB 的正文已加密，请选择未加密的文字版')
   const path = nodes(xml(container), 'rootfile')[0]?.getAttribute('full-path')
   if (!path || !zip[path]) throw Error('EPUB 缺少书籍信息')
   const opf = xml(zip[path])
@@ -144,33 +230,7 @@ export async function parseEpub(bytes: Uint8Array, name: string): Promise<Novel>
     .map((n) => n.textContent?.trim())
     .filter(Boolean)
     .join('、')
-  const entries = new Map<string, string>()
-  const labels = new Map<string, string>()
-  const indexed = new Set<string>()
-  for (const item of nodes(opf, 'item')) {
-    const href = item.getAttribute('href'),
-      id = item.getAttribute('id')
-    if (!href || !id) continue
-    const file = resolveName(path, href)
-    entries.set(id, file)
-    if (!zip[file] || indexed.has(file)) continue
-    if (item.getAttribute('properties')?.split(/\s+/).includes('nav')) {
-      indexed.add(file)
-      const nav = xml(zip[file])
-      for (const link of nodes(nav, 'a')) {
-        const dest = link.getAttribute('href')
-        if (dest && link.textContent) labels.set(resolveName(file, dest), link.textContent.trim())
-      }
-    }
-    if (file.toLowerCase().endsWith('.ncx')) {
-      indexed.add(file)
-      for (const n of nodes(xml(zip[file]), 'navPoint')) {
-        const dst = n.getElementsByTagNameNS('*', 'content')[0]?.getAttribute('src')
-        const label = n.getElementsByTagNameNS('*', 'text')[0]?.textContent
-        if (dst && label) labels.set(resolveName(file, dst), label.trim())
-      }
-    }
-  }
+  const { entries, toc } = epubToc(opf, path, zip)
   const chapters: Chapter[] = []
   let index = 0,
     bytesRead = 0
@@ -184,32 +244,62 @@ export async function parseEpub(bytes: Uint8Array, name: string): Promise<Novel>
     const chapter = xml(zip[file])
     const body = nodes(chapter, 'body')[0]
     if (!body) continue
-    const text = content(body)
-    if (!text) continue
-    const h = ['h1', 'h2', 'h3', 'h4'].map((n) => nodes(chapter, n)[0]?.textContent?.trim()).find(Boolean)
-    const first = text.split('\n', 1)[0]
-    const label =
-      h ||
-      labels.get(file) ||
-      (first.length < 60 && heading.test(first) ? first : '') ||
-      nodes(chapter, 'title')[0]?.textContent?.trim() ||
-      '第 ' + (chapters.length + 1) + ' 章'
-    // Some EPUBs store the whole novel, including its chapter headings, in one XHTML file.
-    const bodyText = text.startsWith(label + '\n') ? text.slice(label.length + 1) : text
-    if (
-      bodyText.split('\n').some((row) => row.length <= 90 && heading.test(row)) &&
-      (heading.test(label) || bodyText.length > 30000)
-    ) {
-      splitHeadings(chapters, bodyText, label)
-    } else addChapter(chapters, label, bodyText)
+    const fallback = nodes(chapter, 'title')[0]?.textContent?.trim() || '第 ' + (chapters.length + 1) + ' 章'
+    const targets = toc.get(file)
+    // A single broken fragment can still supply the file title. Never guess
+    // which chapter to use when there are multiple missing targets.
+    const single = targets?.size === 1 ? [...targets.values()][0] : ''
+    epubSections(body, targets, single || fallback, chapters)
   }
   if (!chapters.length) throw Error('没有可阅读的正文，请使用未加密的文字版 EPUB')
   return { title: title.slice(0, 240), author: author.slice(0, 160), kind: 'EPUB', chapters }
 }
-export async function readBook(file: File) {
+const suffixes = Object.entries(formats).flatMap(([kind, values]) =>
+  values.map((ext) => ({ ext: '.' + ext, kind: kind as keyof typeof formats })),
+)
+export const bookAccept = [
+  ...suffixes.map((s) => s.ext),
+  'application/epub+zip',
+  'text/plain',
+  'application/pdf',
+  'application/x-mobipocket-ebook',
+  'application/vnd.amazon.ebook',
+  'application/x-fictionbook+xml',
+  'text/html',
+  'application/xhtml+xml',
+  'text/markdown',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.oasis.opendocument.text',
+  'application/octet-stream',
+].join(',')
+export const bookFormatList = Object.keys(formats).join('、')
+
+export async function readBook(file: File): Promise<Novel> {
   if (file.size > maxBook) throw Error('单本电子书请控制在 32 MB 以内')
-  if (!/\.(epub|txt)$/i.test(file.name)) throw Error('请选择 EPUB 或 TXT 小说')
+  if (!file.size) throw Error('文件为空，没有可阅读的正文')
+  const raw = file.name.trim()
+  const suffix = suffixes.find((s) => raw.toLowerCase().endsWith(s.ext))
   const bytes = new Uint8Array(await file.arrayBuffer())
-  const name = file.name.replace(/\.(epub|txt)$/i, '')
-  return /\.txt$/i.test(file.name) ? parseTxt(bytes, name) : parseEpub(bytes, name)
+  const magic = String.fromCharCode(...bytes.subarray(60, 68))
+  let kind = suffix?.kind
+  if (magic === 'BOOKMOBI' && kind !== 'AZW' && kind !== 'AZW3') kind = 'MOBI'
+  if (magic === 'TEXtREAd') kind = 'PalmDOC'
+  if (!kind && String.fromCharCode(...bytes.subarray(0, 5)) === '%PDF-') kind = 'PDF'
+  if (!kind && file.type === 'application/epub+zip') kind = 'EPUB'
+  if (!kind && /\.kfx$/i.test(raw)) throw Error('暂不支持 KFX，请选择未加密的 MOBI、AZW3 或 EPUB 文件')
+  if (!kind) throw Error('不支持此文件格式。可导入 ' + bookFormatList + ' 等文字版书籍')
+  const name =
+    (suffix ? raw.slice(0, -suffix.ext.length) : raw.replace(/\.[^.]+$/, '')).trim().slice(0, 240) ||
+    '未命名书籍'
+  try {
+    if (kind === 'TXT') return parseTxt(bytes, name)
+    if (kind === 'EPUB') return await parseEpub(bytes, name)
+    if (kind === 'PDF') return await (await import('./pdfBook.ts')).parsePdf(bytes, name)
+    if (kind === 'MOBI' || kind === 'AZW' || kind === 'AZW3' || kind === 'PalmDOC')
+      return await (await import('./kindle.ts')).parseKindle(bytes, name, kind)
+    return (await import('./bookMarkup.ts')).parseDocument(bytes, name, kind)
+  } catch (e) {
+    if (e instanceof Error && /[\u4e00-\u9fff]/u.test(e.message)) throw e
+    throw Error('无法解析 ' + kind + '，请检查文件是否完整、未加密且格式正确', { cause: e })
+  }
 }

@@ -1,0 +1,379 @@
+.books-page .shelf-nav,
+.source-filters,
+.cloud-actions,
+.source-actions,
+.source-title,
+.cloud-intro,
+.cloud-quota,
+.catalog-pages,
+.cloud-warning {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.books-page .shelf-nav {
+  flex-wrap: nowrap;
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+  margin: 0 0 20px;
+}
+.shelf-nav button {
+  color: var(--muted);
+  min-height: 48px;
+  gap: 7px;
+  position: relative;
+  padding-inline: 6px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.shelf-nav button[aria-pressed='true'] {
+  color: var(--accent);
+  font-weight: 650;
+}
+.shelf-nav button[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  bottom: -1px;
+  left: 4px;
+  right: 4px;
+  height: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+.cloud-shelf {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.cloud-shelf :is(button, a),
+.book-grid .book-backup {
+  min-height: 44px;
+}
+.cloud-shelf .icon {
+  min-width: 44px;
+}
+.cloud-hero {
+  background: linear-gradient(115deg, var(--soft), var(--paper));
+  border: 1px solid var(--line);
+  padding: clamp(16px, 3vw, 28px);
+  border-radius: var(--radius);
+}
+.cloud-intro {
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+}
+.cloud-intro h2 {
+  font-size: 23px;
+  margin-bottom: 8px;
+}
+.cloud-shelf p {
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.cloud-shelf small {
+  font-size: 13px;
+  color: var(--muted);
+  display: block;
+}
+.cloud-hero form {
+  margin: 18px 0 10px;
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+.cloud-hero form button {
+  flex: none;
+}
+.cloud-query {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  background: var(--paper);
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  padding: 0 13px;
+  color: var(--muted);
+}
+.cloud-query input {
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: none;
+  min-width: 0;
+  flex: 1;
+  padding: 11px 0;
+  font-size: 16px;
+  color: var(--ink);
+  width: 100%;
+}
+.cloud-query:focus-within {
+  border-color: var(--accent);
+  box-shadow: var(--focus-halo);
+}
+.cloud-quota {
+  font-size: 13px;
+  color: var(--muted);
+  margin-top: 14px;
+}
+.cloud-quota progress {
+  accent-color: var(--success);
+  height: 8px;
+}
+.source-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 20px;
+}
+.source-row > svg,
+.cloud-empty > svg {
+  color: var(--accent);
+  width: 24px;
+  height: 24px;
+  flex: none;
+}
+.source-row strong {
+  font-size: 15px;
+}
+.source-actions a,
+.cloud-warning a,
+.cloud-grid a {
+  font-size: 14px;
+  text-decoration: none;
+  color: var(--accent);
+  gap: 3px;
+  display: inline-flex;
+  align-items: center;
+}
+.cloud-shelf a:hover {
+  text-decoration: underline;
+}
+.cloud-shelf a svg {
+  width: 15px;
+  height: 15px;
+}
+.source-actions {
+  flex: none;
+}
+.cloud-empty {
+  text-align: center;
+  color: var(--muted);
+  padding: 36px 18px;
+}
+.cloud-empty h3 {
+  color: var(--ink);
+  margin: 10px 0;
+}
+.cloud-empty button {
+  margin-top: 18px;
+}
+.cloud-warning {
+  background: var(--well);
+  border-radius: 12px;
+  color: var(--danger);
+  padding: 6px 14px;
+  justify-content: space-between;
+}
+.source-title {
+  justify-content: space-between;
+}
+.source-title h3 {
+  font-size: 17px;
+}
+.source-filters button {
+  padding-inline: 13px;
+}
+.cloud-grid {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 310px), 1fr));
+}
+.cloud-grid article {
+  padding: 20px;
+  display: flex;
+  align-items: flex-start;
+  gap: 18px;
+  min-width: 0;
+}
+.cloud-grid .novel-cover small {
+  font-size: 10px;
+  color: inherit;
+  white-space: nowrap;
+  letter-spacing: 0;
+}
+.cloud-grid .grow {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  height: 100%;
+}
+.cloud-grid .grow h3 {
+  font-size: 17px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cloud-grid .grow p {
+  margin-top: 4px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.cloud-grid .grow small {
+  margin: 5px 0 10px;
+}
+.cloud-grid .grow > button,
+.cloud-actions {
+  margin-top: auto;
+}
+.cloud-grid button {
+  font-size: 14px;
+}
+.cloud-grid a {
+  font-size: 13px;
+}
+.catalog-pages {
+  justify-content: center;
+}
+.book-grid .book-backup {
+  font-size: 13px;
+  color: var(--accent);
+  border-radius: 10px;
+  margin: 0 0 5px 10px;
+  justify-content: start;
+  text-align: left;
+  max-width: calc(100% - 65px);
+}
+.book-grid .cloud-linked .novel-card {
+  height: auto;
+}
+.book-grid .book-backup.awaiting {
+  color: var(--gold);
+}
+.books-page .shelf-status {
+  margin: 10px 0 18px;
+  padding: 12px 16px;
+  color: var(--accent);
+  background: var(--soft);
+  border-radius: 12px;
+  font-size: 14px;
+}
+.books-page .shelf-status.error {
+  background: var(--well);
+  color: var(--danger);
+}
+@keyframes shelf-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shelf-wait {
+    animation: shelf-spin 1s linear infinite;
+  }
+}
+@media (max-width: 850px) {
+  .source-row {
+    flex-wrap: wrap;
+  }
+  .source-actions {
+    width: 100%;
+  }
+  .source-row > .grow {
+    min-width: 65%;
+  }
+}
+@media (max-width: 600px) {
+  .books-page .shelf-nav {
+    gap: 4px;
+    justify-content: space-around;
+    margin-bottom: 14px;
+  }
+  .shelf-nav button {
+    font-size: 14px;
+    padding-inline: 3px;
+    gap: 4px;
+  }
+  .shelf-nav svg {
+    width: 16px;
+  }
+  .cloud-shelf {
+    gap: 14px;
+  }
+  .source-actions {
+    justify-content: space-between;
+  }
+  .source-row {
+    padding: 14px;
+    gap: 8px;
+  }
+  .source-row > svg {
+    display: none;
+  }
+  .cloud-hero form {
+    gap: 6px;
+  }
+  .cloud-hero form button {
+    padding: 8px 10px;
+    font-size: 14px;
+  }
+  .cloud-hero form button svg:not(.shelf-wait) {
+    display: none;
+  }
+  .cloud-grid article {
+    padding: 16px;
+    gap: 15px;
+  }
+  .cloud-grid .novel-cover {
+    width: 74px;
+  }
+  .cloud-grid .icon {
+    margin-left: auto;
+  }
+  .cloud-actions {
+    gap: 2px;
+    width: 100%;
+  }
+  .cloud-actions button {
+    padding-inline: 9px;
+  }
+  .source-filters {
+    gap: 4px;
+  }
+  .source-filters button {
+    padding-inline: 10px;
+  }
+  .cloud-intro h2 {
+    font-size: 21px;
+  }
+  .books-page .cloud-hero small {
+    font-size: 12px;
+  }
+}
+@media (max-width: 390px) {
+  .shelf-nav button svg {
+    display: none;
+  }
+  .cloud-grid .novel-cover {
+    width: 64px;
+  }
+  .cloud-query {
+    padding-inline: 8px;
+  }
+  .cloud-query svg {
+    display: none;
+  }
+}

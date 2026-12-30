@@ -1,3 +1,4 @@
+import { registerLibrary } from './library.mjs'
 import { registerTeam } from './team.mjs'
 import { spawn } from 'node:child_process'
 import express from 'express'
@@ -39,7 +40,7 @@ const extract = (rule, value) => {
 }
 const limit = (n, minutes) =>
   rateLimit({ limit: n, windowMs: minutes * 60000, message: { error: '操作频繁，请稍后再试' } })
-export function createApp({ home = process.env.XY_DATA || resolve(root, 'data'), env = process.env } = {}) {
+export function createApp({ catalogRequest, home = process.env.XY_DATA || resolve(root, 'data'), env = process.env } = {}) {
   const app = express()
   const store = openStore(home)
   const { get, run, all, transaction, save, wire } = store
@@ -114,7 +115,7 @@ export function createApp({ home = process.env.XY_DATA || resolve(root, 'data'),
     req.s = s
     next()
   }
-  app.get('/api/health', (req, res) => res.json({ app: 'cloudnotes', version: '2.2.0' }))
+  app.get('/api/health', (req, res) => res.json({ app: 'cloudnotes', version: '2.5.0' }))
   const apk = resolve(root, 'downloads', 'CloudNotes.apk')
   app.get('/downloads/CloudNotes.apk', (req, res) => {
     if (!existsSync(apk)) return res.status(404).end()
@@ -211,6 +212,9 @@ export function createApp({ home = process.env.XY_DATA || resolve(root, 'data'),
   })
   app.use('/api', signed)
   registerTeam(app, store, { extract, limit })
+  const cleanLibrary = registerLibrary(app,store,{extract,limit,request:catalogRequest})
+  const cleanStore = store.cleanup
+  store.cleanup = () => { cleanStore();cleanLibrary() }
   if (lan) {
     app.get('/api/lan', (req, res) => res.json(lan.status(req)))
     app.post('/api/lan', async (req, res) => res.json(await lan.set(req)))
@@ -387,7 +391,7 @@ export function createApp({ home = process.env.XY_DATA || resolve(root, 'data'),
     if (!err.status) console.error(err)
     res.status(err.status || 500).json({
       error:
-        err.status === 413
+        err.status === 413 && err.type === 'entity.too.large'
           ? '文档超过 10 MB，请减少图片或分篇保存'
           : err.type === 'entity.parse.failed'
             ? '请求内容不是有效 JSON'
@@ -457,7 +461,7 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     }
   }
   const listener = service.listen(port, host, () => {
-    console.log('CloudNotes 2.2  ' + url)
+    console.log('CloudNotes 2.5.0  ' + url)
     if (desktop) {
       console.log('请保留这个窗口，关闭窗口会停止服务。')
       openPage()

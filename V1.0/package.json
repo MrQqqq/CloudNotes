@@ -1,6 +1,6 @@
 {
   "name": "cloudnotes",
-  "version": "2.2.0",
+  "version": "2.5.0",
   "description": "CloudNotes · 个人文档与计划",
   "scripts": {
     "start": "node --env-file-if-exists=.env server/index.mjs",
@@ -14,7 +14,11 @@
   "private": true,
   "dependencies": {
     "@codemirror/state": "^6.7.6",
+    "@fontsource/noto-sans-sc": "^6.0.1",
+    "@tiptap/core": "^3.35.3",
+    "@tiptap/extension-heading": "^3.35.3",
     "@tiptap/extension-image": "^3.35.3",
+    "@tiptap/extension-paragraph": "^3.35.3",
     "@tiptap/extension-placeholder": "^3.35.3",
     "@tiptap/extension-table": "^3.35.3",
     "@tiptap/extension-task-item": "^3.35.3",
@@ -23,31 +27,38 @@
     "@tiptap/react": "^3.35.3",
     "@tiptap/starter-kit": "^3.35.3",
     "cookie-parser": "^1.4.7",
+    "docx": "^9.22.0",
     "dompurify": "^3.5.2",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.6",
     "fflate": "^0.8.4",
+    "htmlparser2": "10.0.0",
     "idb": "^8.0.4",
     "lucide-react": "^1.96.0",
     "marked": "^18.4.5",
     "nodemailer": "^11.4.1",
+    "pdfmake": "^0.3.16",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "unpdf": "3.1.1",
     "web-push": "^4.0.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^26.6.12",
+    "@types/pdfmake": "^0.3.6",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.2.0",
     "@xmldom/xmldom": "^0.9.12",
     "fake-indexeddb": "^6.2.9",
+    "jsdom": "^31.3.0",
     "prettier": "^3.10.3",
     "typescript": "^5.9.3",
-    "vite": "^7.3.8"
+    "vite": "^7.3.8",
+    "wawoff2": "^2.0.1"
   }
 }

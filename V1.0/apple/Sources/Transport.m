@@ -104,7 +104,7 @@ static NSString *normalize(NSString *input) {
     }
     if (!matches(
             path,
-            @"\\A(?:health|me|auth|code|team|team/live|devices|lan|account|drop|logout|pull\\?after=[0-9]+|save|history/[a-zA-Z0-9_-]+(?:/[0-9]+)?|shares?|revoke|notifications|read/[a-zA-Z0-9_-]+)\\z") ||
+            @"\\A(?:health|me|auth|code|library|catalog|team|team/live|devices|lan|account|drop|logout|pull\\?after=[0-9]+|save|history/[a-zA-Z0-9_-]+(?:/[0-9]+)?|shares?|revoke|notifications|read/[a-zA-Z0-9_-]+)\\z") ||
         (account.length && !matches(account, @"\\A[a-zA-Z0-9_-]{1,100}\\z"))) {
         reply(nil, @"请求参数有误");
         return;

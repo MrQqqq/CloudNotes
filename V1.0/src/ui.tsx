@@ -16,9 +16,8 @@ import {
   Trash2,
   NotebookPen,
 } from 'lucide-react'
-import { marked } from 'marked'
+import { documentBody } from './document'
 import { overdue } from './calendar'
-import DOMPurify from 'dompurify'
 import {
   type Item,
   type Task,
@@ -235,60 +234,7 @@ export function SyncStatus({ login }: { login: () => void }) {
   )
 }
 export const Preview = memo(function Preview({ body, assets }: { body: string; assets: Item['assets'] }) {
-  const html = marked.parse(body, { async: false, gfm: true, breaks: true })
-  const fragment = DOMPurify.sanitize(html, {
-    RETURN_DOM_FRAGMENT: true,
-    ALLOWED_TAGS: [
-      'p',
-      'br',
-      'hr',
-      'pre',
-      'code',
-      'em',
-      'strong',
-      'del',
-      'blockquote',
-      'a',
-      'img',
-      'h1',
-      'h2',
-      'h3',
-      'h4',
-      'h5',
-      'h6',
-      'ol',
-      'ul',
-      'li',
-      'input',
-      'table',
-      'thead',
-      'tbody',
-      'tr',
-      'th',
-      'td',
-    ],
-    ALLOWED_ATTR: ['href', 'src', 'title', 'alt', 'type', 'checked', 'disabled', 'start', 'align'],
-    ALLOW_DATA_ATTR: false,
-  })!
-  fragment.querySelectorAll('img').forEach((img) => {
-    const src = img.getAttribute('src') || ''
-    if (src.startsWith('assets/') && Object.hasOwn(assets, src.slice(7))) img.src = assets[src.slice(7)]
-    else img.replaceWith(document.createTextNode('[外部图片 · ' + (img.alt || '未加载') + ']'))
-  })
-  fragment.querySelectorAll('input').forEach((el) => {
-    if (el.type !== 'checkbox') el.remove()
-    else el.disabled = true
-  })
-  fragment.querySelectorAll('a').forEach((a) => {
-    if (!/^(https?:\/\/|mailto:)/i.test(a.getAttribute('href') || '')) {
-      a.removeAttribute('href')
-      return
-    }
-    a.rel = 'noopener noreferrer'
-    a.target = '_blank'
-  })
-  const box = document.createElement('div')
-  box.appendChild(fragment)
+  const box = documentBody(body, assets)
   return <div className="prose preview" dangerouslySetInnerHTML={{ __html: box.innerHTML }} />
 })
 export function Empty({ title, hint, children }: { title: string; hint?: string; children?: ReactNode }) {

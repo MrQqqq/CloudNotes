@@ -120,6 +120,25 @@ POST `/api/team/live` 用于读取与提交正文。最初请求示例如下。
 - 如果服务端领先，响应可能只包含其他人的更新。本机先映射未确认操作，看到自身作者和操作号的回执后才移除队首。响应中的 `seq` 可能高于本批最后一项，必须继续拉取缺口。
 - 批次不得跳号，过旧基线、权限变化和登录失效要保护本机草稿。`room.meta`、`room.seq`、`task.version` 和个人同步游标各自独立。
 
+### 电子书与公开书源
+
+以下接口沿用已登录会话及匹配的 `x-account`。GET `/api/library` 返回 `{books,limit,featured}`，书目摘要带有 `id,title,author,kind,source,bytes,chapters,progress,revision,stamp`。容量单位为字节。书籍详情以 `reading` 替代摘要中的 `progress`。
+
+| POST 接口 | action 及主要参数 | 返回与约定 |
+| --- | --- | --- |
+| `/api/library` | `part` 加 `upload,part,chunk` | 客户端生成上传编号。将书名、作者、格式、章节数组组成的 JSON 以 UTF-8 编码，分段后分别转 Base64。序号从 0 开始，每段最多 512 KiB，同一段可重传 |
+| `/api/library` | `commit` 加 `upload,parts,reading` | 1 至 128 段。成功返回 `{created,book}`。重复章节内容保留先前进度，缺段返回 409 |
+| `/api/library` | `abort` 加 `upload` | 放弃当前账号对应的临时上传。超过 30 分钟的旧分段在后续清理时删除 |
+| `/api/library` | `get` 加 `id` | 返回详情，其他账号的记录与不存在的记录均返回 404 |
+| `/api/library` | `body` 加 `id,part` | 返回 `{chunk}`。逐段解码 Base64，拼接后统一解码 UTF-8，得到章节数组 |
+| `/api/library` | `progress` 加 `id,revision,reading` | 返回最新详情。相同状态重发幂等。版本过期且内容不同返回 409 |
+| `/api/library` | `remove` 加 `id,revision` | 删除当前版本云端正文和阅读记录，返回 `{ok:true}` |
+| `/api/catalog` | `search` 加 `term,page` | 关键词最多 100 字，页码 1 到 50。返回 `{books,more}`。仅显示有纯文本且目录标记为公开的书目 |
+| `/api/catalog` | `download` 加 `id` | 仅接受目录中的数字编号。已有条目返回 `{created:false,book}`，否则返回 `{job}`。单账号同时处理一项 |
+| `/api/catalog` | `status` 加 `job` | 处理中返回任务编号，完成返回 `{created,book}`。任务自创建起 3 分钟失效，失效后先重新拉书目 |
+
+上传对象为 `{title,author,kind,chapters:[{title,text}]}`。阅读记录为 `{index,ratio,anchor?,progress,marks}`，章节序号从 0 开始，章内比例为 0 至 1，全文进度为 0 至 100 的整数。书签为 `{id,index,ratio,anchor?,snippet}`。每本最多 3,000 个书签。公开目录接口每分钟限制 180 次，检索结果缓存 15 分钟。上游超时或返回异常时提示重试。本机导入不依赖外站。
+
 ## 7. 可执行示例
 
 在源码目录完成 `npm ci` 后，把以下代码另存为项目根的 `.verify-example.test.mjs`，执行 `node --test .verify-example.test.mjs`。测试夹具使用临时数据库和随机回环端口，结束后清理自己的测试数据。示例不需要正在运行的正式服务。测试文件只用于本机验证，无需提交。

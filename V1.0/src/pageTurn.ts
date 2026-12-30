@@ -5,6 +5,49 @@ export type TurnEffect = (typeof turnEffects)[number]
 export type Step = -1 | 1
 export type View = { page: number; pages: number }
 
+// The pane is absolutely positioned inside a flex item. In WebViews without
+// dynamic viewport units, an auto-sized dialog can shrink to just its two bars.
+export function watchReadingArea(dialog: HTMLDialogElement, pane: HTMLElement, reflow: () => void) {
+  const viewport = window.visualViewport
+  const dynamicHeight = window.CSS?.supports('height', '100dvh')
+  let manual = !dynamicHeight || !!dialog.style.height
+  let width = 0,
+    height = 0
+
+  function measure() {
+    // Use the visible height at normal zoom. Pinch zoom should magnify the
+    // current page, not change its line breaks or advance reading progress.
+    const available = Math.round(
+      viewport?.scale === 1 && viewport.height > 0 ? viewport.height : window.innerHeight,
+    )
+    if (pane.clientWidth && !pane.clientHeight && available > 0) manual = true
+    if (manual && available > 0 && dialog.style.height !== available + 'px') {
+      dialog.style.height = available + 'px'
+    }
+    const w = pane.clientWidth,
+      h = pane.clientHeight
+    if (w === width && h === height) return
+    width = w
+    height = h
+    if (w > 0 && h > 0) reflow()
+  }
+
+  const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
+  observer?.observe(pane)
+  window.addEventListener('resize', measure)
+  window.addEventListener('pageshow', measure)
+  viewport?.addEventListener('resize', measure)
+  document.addEventListener('visibilitychange', measure)
+  measure()
+  return () => {
+    observer?.disconnect()
+    window.removeEventListener('resize', measure)
+    window.removeEventListener('pageshow', measure)
+    viewport?.removeEventListener('resize', measure)
+    document.removeEventListener('visibilitychange', measure)
+  }
+}
+
 export function preference<T extends string>(options: readonly T[], raw: string | null, fallback: T): T {
   return options.find((value) => value === raw) ?? fallback
 }

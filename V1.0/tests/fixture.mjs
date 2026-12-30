@@ -23,11 +23,11 @@ export const item = (overrides = {}) => ({
   assets: {},
   ...overrides,
 })
-export async function launch(t, env = {}) {
+export async function launch(t, env = {}, catalogRequest) {
   const base = resolve('.verify')
   mkdirSync(base, { recursive: true })
   const home = mkdtempSync(join(base, 'case-'))
-  const { app, store } = createApp({ home, env })
+  const { app, store } = createApp({ home, env, catalogRequest })
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   const url = 'http://127.0.0.1:' + server.address().port

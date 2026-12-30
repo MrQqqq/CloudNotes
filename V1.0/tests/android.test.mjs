@@ -107,6 +107,8 @@ test('Android Java 网络代码经应用接口登录、同步中文和图片、�
   }))
   const app = await import('../src/data.ts?android-integration')
   await app.signIn({ ...example, mode: 'login' })
+  assert.ok((await app.api('library')).featured.some((book) => book.id === 7337))
+  await assert.rejects(app.api('catalog', { action: 'status', job: 'expired' }), /下载记录/)
   await app.flush()
   const doc = app.blank('doc', {
     title: '手机记录',

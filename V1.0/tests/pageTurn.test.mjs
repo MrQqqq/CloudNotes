@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   preference,
+  watchReadingArea,
   turnModes,
   turnEffects,
   tapDirection,
@@ -138,4 +139,78 @@ test('记住有效的翻页方式和过渡，历史无效配置回到安全默�
   for (const fx of turnEffects) assert.equal(preference(turnEffects, fx, 'cover'), fx)
   assert.equal(preference(turnModes, null, 'horizontal'), 'horizontal')
   assert.equal(preference(turnEffects, 'other', 'cover'), 'cover')
+})
+
+function viewport(t, { supports = false, height = 770, width = 360, collapsed = false } = {}) {
+  const device = Object.assign(new EventTarget(), {
+    innerHeight: height,
+    CSS: { supports: () => supports },
+    visualViewport: Object.assign(new EventTarget(), { height, scale: 1 }),
+  })
+  globalThis.window = device
+  globalThis.document = new EventTarget()
+  const dialog = { style: { height: '' } }
+  const pane = {
+    clientWidth: width,
+    get clientHeight() {
+      const cssHeight = parseInt(dialog.style.height) || (collapsed ? 76 : device.innerHeight)
+      return this.clientWidth ? Math.max(0, cssHeight - 76) : 0
+    },
+  }
+  const sizes = []
+  const stop = watchReadingArea(dialog, pane, () => sizes.push([pane.clientWidth, pane.clientHeight]))
+  t.after(() => {
+    stop()
+    delete globalThis.window
+    delete globalThis.document
+  })
+  return { device, dialog, pane, sizes, stop }
+}
+
+test('旧安卓 WebView 不支持 dvh 时留出完整正文，旋转和恢复后按可见高度重排', (t) => {
+  const { device, pane, sizes, stop } = viewport(t, { collapsed: true })
+  assert.deepEqual(sizes, [[360, 694]])
+  pane.clientWidth = 770
+  device.innerHeight = 360
+  device.visualViewport.height = 360
+  device.dispatchEvent(new Event('resize'))
+  device.visualViewport.dispatchEvent(new Event('resize'))
+  assert.deepEqual(sizes, [
+    [360, 694],
+    [770, 284],
+  ])
+  device.visualViewport.height = 310
+  device.visualViewport.dispatchEvent(new Event('resize'))
+  assert.deepEqual(sizes.at(-1), [770, 234])
+  stop()
+  device.visualViewport.height = 290
+  device.dispatchEvent(new Event('pageshow'))
+  device.visualViewport.dispatchEvent(new Event('resize'))
+  assert.equal(sizes.length, 3)
+})
+
+test('支持 dvh 但正文为零时修正高度，隐藏期间不触发错误的分页进度', (t) => {
+  const { pane, sizes, device } = viewport(t, { supports: true, collapsed: true, width: 0 })
+  assert.equal(sizes.length, 0)
+  pane.clientWidth = 360
+  device.dispatchEvent(new Event('pageshow'))
+  assert.deepEqual(sizes, [[360, 694]])
+  pane.clientWidth = 0
+  document.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(sizes.length, 1)
+  pane.clientWidth = 360
+  document.dispatchEvent(new Event('visibilitychange'))
+  assert.deepEqual(sizes, [
+    [360, 694],
+    [360, 694],
+  ])
+})
+
+test('正常的动态视口继续交给 CSS，双指放大不修改阅读高度', (t) => {
+  const { device, dialog, sizes } = viewport(t, { supports: true })
+  device.visualViewport.scale = 2
+  device.visualViewport.height = 385
+  device.visualViewport.dispatchEvent(new Event('resize'))
+  assert.equal(dialog.style.height, '')
+  assert.deepEqual(sizes, [[360, 694]])
 })

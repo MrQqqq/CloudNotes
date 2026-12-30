@@ -11,6 +11,9 @@ export type Book = Point &
     count: number
     chapter: string
     marks: Mark[]
+    cloudId?: string
+    revision?: number
+    pending?: boolean
     progress: number
   }
 
@@ -46,7 +49,12 @@ export async function loadChapters(space: string, id: string) {
   return (await connect()).get('chapters', bucket(space, id))
 }
 
-export async function insertBook(space: string, id: string, novel: Novel) {
+export async function insertBook(
+  space: string,
+  id: string,
+  novel: Novel,
+  position?: Pick<Book, 'cloudId' | 'revision' | 'marks' | 'index' | 'anchor' | 'ratio' | 'progress'>,
+) {
   const { chapters, ...meta } = novel
   const book: Book = {
     ...meta,
@@ -57,7 +65,8 @@ export async function insertBook(space: string, id: string, novel: Novel) {
     ratio: 0,
     progress: 0,
     marks: [],
-    chapter: chapters[0].title,
+    ...position,
+    chapter: chapters[position?.index ?? 0].title,
   }
   const key = bucket(space, id)
   const tx = (await connect()).transaction(['books', 'chapters'], 'readwrite')
@@ -80,6 +89,30 @@ export async function saveBook(space: string, book: Book) {
   const tx = (await connect()).transaction('books', 'readwrite')
   // A second tab may already have removed the book or saved a later position.
   const previous = await tx.store.get(key)
-  if (previous && previous.stamp <= book.stamp) await tx.store.put(book, key)
+  const ok =
+    !!previous &&
+    previous.stamp <= book.stamp &&
+    (previous.revision || 0) <= (book.revision || 0) &&
+    previous.cloudId === book.cloudId
+  if (ok) await tx.store.put(book, key)
   await tx.done
+  return ok
+}
+
+// Keep a delayed cloud response from replacing a more recent local page or a removed book.
+export async function linkBook(space: string, current: Book, change: Partial<Book>) {
+  const key = bucket(space, current.id)
+  const tx = (await connect()).transaction('books', 'readwrite')
+  const saved = await tx.store.get(key)
+  if (
+    !saved ||
+    saved.stamp !== current.stamp ||
+    saved.revision !== current.revision ||
+    saved.cloudId !== current.cloudId
+  )
+    throw Error('本机书架已有变化，请重新打开这本书')
+  const next = { ...saved, ...change }
+  await tx.store.put(next, key)
+  await tx.done
+  return next
 }

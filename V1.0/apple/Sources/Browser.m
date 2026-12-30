@@ -137,7 +137,17 @@ static NSString *const Home = @"cloudnotes://localhost/index.html";
         }
         NSString *name = text(body[@"name"]);
         NSDictionary *types =
-            @{@"md" : @"text/markdown", @"zip" : @"application/zip", @"json" : @"application/json"};
+            @{
+                @"md" : @"text/markdown",
+                @"zip" : @"application/zip",
+                @"json" : @"application/json",
+                @"docx" : @"application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                @"pdf" : @"application/pdf",
+                @"epub" : @"application/epub+zip",
+                @"html" : @"text/html",
+                @"txt" : @"text/plain",
+                @"xlsx" : @"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            };
         if (name.length > 160 || !matches(name, @"\\A[^/\\\\:\\p{Cc}]+\\z") ||
             ![types[name.pathExtension] isEqual:body[@"mime"]]) {
             reply(nil, @"文件名或格式无效");

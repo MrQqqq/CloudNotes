@@ -2,6 +2,7 @@ import { Users, Maximize, Minimize, Columns2, PanelTopOpen } from 'lucide-react'
 import { useEffect, useState, useRef, type ReactNode, useDeferredValue } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
+import { writingBlocks } from './typesetting'
 import { Markdown } from '@tiptap/markdown'
 import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
@@ -11,20 +12,11 @@ import Placeholder from '@tiptap/extension-placeholder'
 import {
   Star,
   ArrowLeft,
-  Heading2,
-  Heading3,
-  Bold,
-  Italic,
-  List,
-  ListOrdered,
-  ListChecks,
-  Quote,
-  Code2,
-  Table,
-  Link,
-  ImagePlus,
-  Undo2,
-  Redo2,
+  PencilLine,
+  FileText,
+  FileCode2,
+  Eye,
+  CopyPlus,
   Share2,
   Ellipsis,
   CalendarPlus,
@@ -56,12 +48,10 @@ import {
 } from './data'
 import { ShareDialog, History } from './share'
 import { DocumentTitle, Modal, Preview, errorMsg, SyncStatus, type EditTask } from './ui'
-import { exportDoc, chooseFile, imageFile, addPicture } from './files'
-export function unsupported(s: string) {
-  return /<\/?(?!br\b)[a-z][^>\n]*>|<!--|\$\$|\[\^[^\]]+\]|^\s*:::\w+|^\s*~~~(?:mermaid|math)|^\s*\x60{3,}(?:mermaid|math)/im.test(
-    s,
-  )
-}
+import { chooseFile, imageFile, addPicture } from './files'
+import { writingMarks, unsupported, headings } from './writing'
+import { EditorTools, TableTools, FindReplace } from './writerTools'
+import { ExportDialog } from './exportDialog'
 export function Organize({ item, close, save }: { item: Item; close: () => void; save: (d: Item) => void }) {
   const s = useWorkspace()
   const folders = Object.values(s.entries)
@@ -196,8 +186,6 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
     [preview, V] = useState(false),
     [, setPos] = useState(0),
     [font, F] = useState(Number(localStorage.getItem('xy-font')) || 17)
-  const [link, L] = useState('https://'),
-    [label, K] = useState('')
   const [zen, Z] = useState(false),
     [split, S] = useState(false)
   const [canSplit, wide] = useState(() => matchMedia('(min-width:960px)').matches)
@@ -226,6 +214,16 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
     media.addEventListener('change', resize)
     const key = (e: KeyboardEvent) => {
       if (document.querySelector('dialog[open]')) return
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        e.key.toLowerCase() === 'f' &&
+        panel.current?.contains(document.activeElement) &&
+        !preview
+      ) {
+        e.preventDefault()
+        D('find')
+        return
+      }
       if (e.key === 'F8') {
         e.preventDefault()
         Z((v) => !v)
@@ -237,7 +235,7 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
       window.removeEventListener('keydown', key)
       media.removeEventListener('change', resize)
     }
-  }, [zen])
+  }, [zen, preview])
   useEffect(() => {
     if (!zen) return
     const app = panel.current?.closest('.app')
@@ -256,7 +254,13 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
   const editor = useEditor(
     {
       extensions: [
-        StarterKit.configure({ link: { openOnClick: false, defaultProtocol: 'https' }, underline: false }),
+        ...writingBlocks,
+        StarterKit.configure({
+          paragraph: false,
+          heading: false,
+          link: { openOnClick: false, defaultProtocol: 'https' },
+        }),
+        ...writingMarks,
         TaskList,
         TaskItem,
         TableKit,
@@ -420,74 +424,25 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
       {icon}
     </button>
   )
-  const tools = editor && (
-    <>
-      {action('撤销', <Undo2 />, () =>
-        md ? (raw.current?.focus(), document.execCommand('undo')) : editor.chain().focus().undo().run(),
-      )}
-      {action('重做', <Redo2 />, () =>
-        md ? (raw.current?.focus(), document.execCommand('redo')) : editor.chain().focus().redo().run(),
-      )}
-      <i />
-      {action(
-        '二级标题',
-        <Heading2 />,
-        () => (md ? insert('## ', '', '小节标题') : editor.chain().focus().toggleHeading({ level: 2 }).run()),
-        !md && editor.isActive('heading', { level: 2 }),
-      )}
-      {action('三级标题', <Heading3 />, () =>
-        md ? insert('### ', '', '标题') : editor.chain().focus().toggleHeading({ level: 3 }).run(),
-      )}
-      {action(
-        '粗体',
-        <Bold />,
-        () => (md ? insert('**', '**', '粗体') : editor.chain().focus().toggleBold().run()),
-        !md && editor.isActive('bold'),
-      )}
-      {action(
-        '斜体',
-        <Italic />,
-        () => (md ? insert('*', '*', '斜体') : editor.chain().focus().toggleItalic().run()),
-        !md && editor.isActive('italic'),
-      )}
-      <i />
-      {action(
-        '清单',
-        <ListChecks />,
-        () => (md ? insert('- [ ] ', '', '清单项') : editor.chain().focus().toggleTaskList().run()),
-        !md && editor.isActive('taskList'),
-      )}
-      {action('无序列表', <List />, () =>
-        md ? insert('- ') : editor.chain().focus().toggleBulletList().run(),
-      )}
-      {action('有序列表', <ListOrdered />, () =>
-        md ? insert('1. ') : editor.chain().focus().toggleOrderedList().run(),
-      )}
-      {action('引用', <Quote />, () => (md ? insert('> ') : editor.chain().focus().toggleBlockquote().run()))}
-      {action('代码块', <Code2 />, () =>
-        md
-          ? insert('\x60\x60\x60\n', '\n\x60\x60\x60', '代码')
-          : editor.chain().focus().toggleCodeBlock().run(),
-      )}
-      {action('插入链接', <Link />, () => {
-        L(editor.getAttributes('link').href || 'https://')
-        K(
-          md
-            ? raw.current?.value.substring(raw.current.selectionStart, raw.current.selectionEnd) || ''
-            : editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to),
-        )
-        D('link')
-      })}
-      {action('插入图片', <ImagePlus />, () => photo())}
-      {action('表格', <Table />, () =>
-        md
-          ? insert('\n| 项目 | 说明 |\n| --- | --- |\n|   |   |\n')
-          : editor.chain().focus().insertTable({ rows: 3, cols: 2, withHeaderRow: true }).run(),
-      )}
-    </>
-  )
-  const heading = /^(#{1,6})\s+(.+)/gm
-  const outline = Array.from(item.body.matchAll(heading))
+  function share() {
+    if (!state.account) login()
+    else if (!state.entries[item.id]) notify('先写一点内容再分享')
+    else D('share')
+  }
+  async function duplicate() {
+    const d = latest.current
+    const copy = blank(d.kind, {
+      title: (visibleTitle(d) + ' · 副本').slice(0, 600),
+      body: d.body,
+      assets: d.assets,
+      folder: d.folder,
+      tags: d.tags,
+      mode: d.mode,
+    })
+    await put(reconcile(copy, d.body))
+    notify('已保存副本，原计划和提醒未复制')
+  }
+  const outline = headings(item.body)
   const checks = rowsOf(item.body)
   const sel = getSelection()?.trim() || ''
   function planLine(line: number) {
@@ -568,7 +523,7 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
             </button>
           )}
           <div className="switch" role="group" aria-label="编辑模式">
-            <button aria-pressed={!md} onClick={() => switchMode(false)}>
+            <button aria-pressed={!md && !preview} onClick={() => (!md ? V(false) : switchMode(false))}>
               普通
             </button>
             <button
@@ -580,9 +535,9 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
             >
               Markdown
             </button>
-            {md && (
+            {(md || preview) && (
               <button aria-pressed={preview} onClick={() => V(!preview)}>
-                预览
+                {preview ? '返回编辑' : '预览'}
               </button>
             )}
           </div>
@@ -600,44 +555,76 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
           >
             <Users />
           </button>
-          <button
-            className="primary share-button"
-            aria-label="分享"
-            onClick={() =>
-              !state.account ? login() : !state.entries[item.id] ? notify('先写一点内容再分享') : D('share')
-            }
-          >
+          <button className="primary share-button" aria-label="分享" onClick={share}>
             <Share2 />
             <span>分享</span>
           </button>
           {action('更多操作', <Ellipsis />, () => D('more'))}
         </div>
       </header>
-      {!preview && !zen && (
-        <div className="toolbar">
-          <div className="tool-scroll" role="group" aria-label="格式与插入">
-            {tools}
-          </div>
-          <button
-            className="soft plan-btn"
-            aria-label="加入计划"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => D('tasks')}
+      {!preview && !zen && editor && (
+        <div className="writer-controls">
+          <EditorTools
+            editor={editor}
+            source={item.body}
+            raw={raw}
+            insert={md ? insert : undefined}
+            find={() => D('find')}
+            photo={() => photo()}
+            file={[
+              {
+                name: '重命名',
+                icon: PencilLine,
+                run: () => {
+                  const title = panel.current?.querySelector<HTMLTextAreaElement>('[aria-label="文档标题"]')
+                  title?.focus()
+                  title?.select()
+                },
+              },
+              { name: '保存副本', icon: CopyPlus, run: () => void duplicate().catch(errorMsg) },
+              { name: '移动与标签', icon: FolderInput, run: () => D('organize') },
+              {
+                name: item.star ? '取消收藏' : '收藏文档',
+                icon: Star,
+                run: () => update({ ...item, star: !item.star }),
+                active: item.star,
+              },
+              { name: '历史版本', icon: HistoryIcon, run: () => D('history') },
+              { name: '分享文档', icon: Share2, run: share },
+              { name: '导出文档', icon: Download, run: () => D('export') },
+            ]}
+            extras={[
+              { name: '清单、计划与提醒', icon: CalendarPlus, run: () => D('tasks') },
+              { name: '创建协作副本', icon: Users, run: collaborate },
+            ]}
+            view={[
+              { name: '普通编辑', icon: FileText, active: !md, run: () => switchMode(false) },
+              { name: 'Markdown 源码', icon: FileCode2, active: md, run: () => switchMode(true) },
+              {
+                name: '文档预览',
+                icon: Eye,
+                run: () => V(true),
+              },
+              ...(md && canSplit
+                ? [{ name: '分栏预览', icon: Columns2, active: splitActive, run: () => S(!splitActive) }]
+                : []),
+              { name: '文档目录', icon: Menu, run: () => D('outline') },
+              { name: '专注写作', icon: Maximize, shortcut: 'F8', run: () => Z(true) },
+            ]}
           >
-            <CalendarPlus />
-            <span>加入计划</span>
-          </button>
+            <button
+              className="soft plan-btn"
+              aria-label="加入计划"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => D('tasks')}
+            >
+              <CalendarPlus />
+              <span>加入计划</span>
+            </button>
+          </EditorTools>
         </div>
       )}
-      {!md && editor?.isActive('table') && (
-        <div className="table-controls">
-          <button onClick={() => editor.chain().focus().addRowAfter().run()}>加行</button>
-          <button onClick={() => editor.chain().focus().addColumnAfter().run()}>加列</button>
-          <button onClick={() => editor.chain().focus().deleteRow().run()}>删行</button>
-          <button onClick={() => editor.chain().focus().deleteColumn().run()}>删列</button>
-          <button onClick={() => editor.chain().focus().deleteTable().run()}>删表</button>
-        </div>
-      )}
+      {!md && editor && <TableTools editor={editor} />}
       <div className="writing-area" style={{ '--font-body': font + 'px' } as React.CSSProperties}>
         <div className="row between doc-meta">
           <button onClick={() => D('organize')}>
@@ -650,6 +637,10 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
                 整理为文档
               </button>
             )}
+            <button className="outline-entry" onClick={() => D('export')} aria-label="导出文档">
+              <Download />
+              导出
+            </button>
             <button className="outline-entry" onClick={() => D('outline')}>
               <Menu />
               目录
@@ -699,7 +690,7 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
         </div>
         <div className="editor-bottom">
           <small>
-            {item.body.replace(/\s/g, '').length} 字 · 约{' '}
+            {plain(item.body).replace(/\s/g, '').length} 字 · 约{' '}
             {Math.max(1, Math.ceil(plain(item.body).length / 450))} 分钟阅读 · {relative(item.time)}
           </small>
           <button className="text-btn" onClick={() => D('tasks')}>
@@ -708,6 +699,16 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
           </button>
         </div>
       </div>
+      {dialog === 'export' && <ExportDialog item={item} close={() => D('')} />}
+      {dialog === 'find' && editor && (
+        <FindReplace
+          editor={md ? undefined : editor}
+          raw={md ? raw : undefined}
+          source={item.body}
+          change={body}
+          close={() => D('')}
+        />
+      )}
       {dialog === 'more' && (
         <Modal title="文档操作" onClose={() => D('')}>
           <button
@@ -767,15 +768,9 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
             <HistoryIcon />
             历史版本
           </button>
-          <button
-            className="list-action"
-            onClick={() => {
-              exportDoc(item)
-              D('')
-            }}
-          >
+          <button className="list-action" onClick={() => D('export')}>
             <Download />
-            导出 Markdown {Object.keys(item.assets).length ? '及附件' : ''}
+            导出文档
           </button>
           <button
             className="list-action"
@@ -797,44 +792,6 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
       {dialog === 'organize' && <Organize item={item} close={() => D('')} save={update} />}
       {dialog === 'share' && <ShareDialog item={item} close={() => D('')} />}
       {dialog === 'history' && <History item={item} close={() => D('')} />}
-      {dialog === 'link' && (
-        <Modal title="插入链接" onClose={() => D('')}>
-          <div className="stack">
-            <label>
-              显示文字
-              <input placeholder="链接名称" value={label} onChange={(e) => K(e.target.value)} />
-            </label>
-            <label>
-              链接地址
-              <input value={link} onChange={(e) => L(e.target.value)} placeholder="https://" />
-            </label>
-            <button
-              className="primary"
-              onClick={() => {
-                if (!/^(https?:\/\/|mailto:).+/i.test(link)) {
-                  alert('请输入完整网址或 mailto 链接')
-                  return
-                }
-                D('')
-                if (md) {
-                  insert('[' + (label || link) + '](' + link + ')', '', '', true)
-                } else
-                  editor
-                    ?.chain()
-                    .focus()
-                    .insertContent({
-                      type: 'text',
-                      text: label || link,
-                      marks: [{ type: 'link', attrs: { href: link } }],
-                    })
-                    .run()
-              }}
-            >
-              确定
-            </button>
-          </div>
-        </Modal>
-      )}
       {dialog === 'tasks' && (
         <Modal title="文档计划" onClose={() => D('')}>
           {sel && !checks.some((c) => plain(c.raw) === plain(sel)) && (
@@ -886,7 +843,7 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
       )}
       {dialog === 'outline' && (
         <Modal title="目录" onClose={() => D('')}>
-          {!outline.length && <p className="hint">使用二级或三级标题生成目录。</p>}
+          {!outline.length && <p className="hint">在工具栏选择一级至六级标题来生成目录。</p>}
           {outline.map((match, i) => (
             <button
               className="list-action"
@@ -906,7 +863,7 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
                 })
               }}
             >
-              {match[2]}
+              {plain(match[2])}
             </button>
           ))}
         </Modal>

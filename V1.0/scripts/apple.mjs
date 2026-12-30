@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync, mkdirSync, unlinkSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { build } from 'vite'
 import react from '@vitejs/plugin-react'
+import { pdfFontPlugin } from './pdfFonts.mjs'
 import { renderIcon } from './icons.mjs'
 
 const dest = resolve('apple/Generated')
@@ -13,7 +14,7 @@ mkdirSync(icons, { recursive: true })
 // Classic scripts also work on WebKit versions with custom-scheme module restrictions.
 await build({
   configFile: false,
-  plugins: [react()],
+  plugins: [react(), pdfFontPlugin()],
   build: {
     target: 'safari16',
     modulePreload: false,

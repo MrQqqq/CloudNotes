@@ -78,6 +78,8 @@ import './collaboration.css'
 import './planner.css'
 import { Books } from './books'
 import './surfaces.css'
+import './writing.css'
+import './commandBar.css'
 
 const modifier = platform === 'macOS' || platform === 'iPadOS' || platform === 'iOS' ? '⌘' : 'Ctrl'
 
@@ -896,7 +898,7 @@ function Workspace() {
             </header>
             <main className="workspace-inner">
               {view === '电子书' ? (
-                <Books space={s.space} />
+                <Books space={s.space} login={login} />
               ) : view === '今天' ? (
                 today
               ) : view === '协作' ? (

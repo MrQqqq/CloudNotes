@@ -194,11 +194,23 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface public synchronized boolean beginExport(String name,String type) {
-            if (exportFile!=null || !name.matches("[^/\\\\\\r\\n]{1,160}\\.(json|md|zip)")) return false;
+            if (exportFile!=null || name==null || type==null ||
+                    !name.matches("[^/\\\\:\\p{Cc}]{1,150}\\.(md|zip|json|docx|pdf|epub|html|txt|xlsx)")) return false;
+            switch (name.substring(name.lastIndexOf('.')+1)) {
+                case "md": if (!type.equals("text/markdown")) return false; break;
+                case "zip": if (!type.equals("application/zip")) return false; break;
+                case "json": if (!type.equals("application/json")) return false; break;
+                case "docx": if (!type.equals("application/vnd.openxmlformats-officedocument.wordprocessingml.document")) return false; break;
+                case "pdf": if (!type.equals("application/pdf")) return false; break;
+                case "epub": if (!type.equals("application/epub+zip")) return false; break;
+                case "html": if (!type.equals("text/html")) return false; break;
+                case "txt": if (!type.equals("text/plain")) return false; break;
+                case "xlsx": if (!type.equals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) return false; break;
+                default: return false;
+            }
             try {
                 exportName=name;
-                exportMime=type.equals("text/markdown") ? "text/markdown" :
-                    type.equals("application/json") ? "application/json" : "application/zip";
+                exportMime=type;
                 exportFile=File.createTempFile("cloudnotes-", ".export", getCacheDir());
                 exportStream=new FileOutputStream(exportFile);
                 return true;

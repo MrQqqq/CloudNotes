@@ -62,22 +62,26 @@ node --test tests/api.test.mjs tests/calendar.test.mjs tests/android.test.mjs
 
 测试夹具在 `.verify/` 创建独立目录，绑定随机回环端口，使用测试账号及模拟浏览器存储。查看汇总中的 `pass`、`fail` 和 `skipped`，不能仅凭退出码判断全覆盖。
 
-| 测试文件 | 2.2 基线用例 | 重点回归 |
+| 测试文件 | 2.3 基线用例 | 重点回归 |
 | --- | ---: | --- |
 | `api.test.mjs` | 8 | 快照过滤、个人保存幂等、设备、分享、提醒、跨页拉取、临时连接、网页资源 |
 | `client.test.mjs` | 4 | 访客迁移、断网重开、丢响应、无效修改恢复、清单重排 |
 | `calendar.test.mjs` | 10 | 月历周界、闰日、月度去重、提醒、周目标和团队计划 |
 | `team.test.mjs` | 5 | 权限、三端并发、指派、归档、降权、中文表情与重发 |
+| `library.test.mjs` | 5 | 分段、隔离、去重、冲突、来源过滤、断网与云端移除 |
+| `formats.test.mjs` | 15 | 多格式导入、损坏与受保护文件检查、正文上传下载 |
+| `icons.test.mjs` | 3 | 跨平台应用图标和网页资源 |
+| `toc.test.mjs` | 7 | EPUB 锚点、TXT 卷首目录、文档分节与目录检索 |
 | `books.test.mjs` | 6 | 文本编码、EPUB 顺序、空文件、解析边界、书架隔离和进度 |
-| `pageTurn.test.mjs` | 7 | 点击范围、手势方向、跨章、文字位置和偏好兼容 |
+| `pageTurn.test.mjs` | 10 | 阅读区高度、转屏恢复、手势、跨章、文字位置和偏好兼容 |
 | `apple.test.mjs` | 3 | 离线启动、分块导出、模拟消息桥与网页协作 |
 | `android.test.mjs` | 3 | 安装包与网页一致、本机导出桥接、Java 网络层连接真实测试服务 |
 
-2.2 全新视觉版共 49 项，包含 iOS、macOS、PWA、ICO 和 Android 图标检查。缺少 `dist/sw.js` 会跳过网页资源验证。缺少 `downloads/CloudNotes.apk` 会跳过包内容核对。没有 `JAVA_HOME` 且上级 `toolchain/` 找不到 JDK 时会跳过 Java 网络验证。源码 ZIP 默认不包含签名和 APK。要完整核对请构建同一版本的 APK 或把与本次构建匹配的发布 APK 放到指定路径。旧 APK 配新 `dist` 会导致资源一致性测试失败。
+2.5.0 版共 92 项，包含 iOS、macOS、PWA、ICO 和 Android 图标检查。缺少 `dist/sw.js` 会跳过网页资源验证。缺少 `downloads/CloudNotes.apk` 会跳过包内容核对。没有 `JAVA_HOME` 且上级 `toolchain/` 找不到 JDK 时会跳过 Java 网络验证。源码 ZIP 默认不包含签名和 APK。要完整核对请构建同一版本的 APK 或把与本次构建匹配的发布 APK 放到指定路径。旧 APK 配新 `dist` 会导致资源一致性测试失败。
 
 ## 4. Android 构建、安装与签名
 
-当前应用包名是 `app.cloudnotes.personal`，最低 API 26，目标 API 36。2.2.0 的 `versionCode` 为 9。升级时保留包名和签名，递增版本号。应用使用 WebView 和本地静态资源，脚本直接调用 SDK 工具。
+当前应用包名是 `app.cloudnotes.personal`，最低 API 26，目标 API 36。2.5.0 的 `versionCode` 为 14。升级时保留包名和签名，递增版本号。应用使用 WebView 和本地静态资源，脚本直接调用 SDK 工具。
 
 ### 准备工具链
 
@@ -153,7 +157,7 @@ Get-ChildItem -LiteralPath $env:XY_OUTPUT
 在校验文本所在目录执行。校验文件与应用同时分发时需要先确认分发来源可信。
 
 ```powershell
-$manifest = '.\CloudNotes-V2.2-SHA256.txt'
+$manifest = '.\CloudNotes-V2.5-SHA256.txt'
 Get-Content -LiteralPath $manifest -Encoding UTF8 | ForEach-Object {
   $expected, $name = $_ -split '  ', 2
   if (!$name -or [IO.Path]::GetFileName($name) -ne $name) { throw '请核对文件名' }
@@ -180,7 +184,7 @@ Get-Content -LiteralPath $manifest -Encoding UTF8 | ForEach-Object {
 | 权限与任务 | 未接受、只读、评论、编辑逐级核对。指派后降权 | 读写权限与[权限矩阵](02-team.md)一致，任务保留并解除指派 |
 | 正文分享 | 隐藏清单，独立窗口阅读，编辑后再发布并撤回 | 不泄露隐藏清单附件，原稿改动需再发布，撤回后不可重开 |
 | 浏览器安装 | HTTPS 网页安装、离线启动、旧版窗口切换 | 不清站点数据即可获得新界面，旧本机记录还在 |
-| 阅读 | 导入 TXT 和 EPUB，切四种翻页、转屏、改字号、跨章、书签和摘录 | 尽量回到同一段文字，书签可找，摘录进入收件箱 |
+| 阅读 | 导入 MOBI、AZW3、PDF、TXT 和 EPUB，切四种翻页、转屏、改字号、跨章、书签和摘录 | 尽量回到同一段文字，书签可找，摘录进入收件箱 |
 | APK | 原签名覆盖、连接服务、中文输入、返回、下载和导出 | 原数据保留，界面版本正确，网页可收到修改 |
 | 恢复 | 独立空目录恢复测试服务 | 登录、图片、讨论、角色及任务抽样一致 |
 

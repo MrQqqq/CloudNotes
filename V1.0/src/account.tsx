@@ -407,7 +407,7 @@ export function Settings({
     </button>
   )
   const askErase = async () => {
-    if (!confirm('永久删除此账号、全部同步文档和外链？此操作无法恢复。')) return
+    if (!confirm('永久删除此账号、私人书库、全部同步文档和外链？此操作无法恢复。')) return
     await signOut(password)
     close()
   }
@@ -466,7 +466,7 @@ export function Settings({
           )}
           <h3 className="settings-label">数据与设备</h3>
           {btn('导出完整备份', <Download />, backup)}
-          <small>个人备份不含协作空间和本机电子书。</small>
+          <small>个人备份不含协作空间、私人书库和本机电子书。</small>
           {btn('从备份导入', <Upload />, async () => {
             try {
               const n = await restore(await chooseFile('.json'))
@@ -503,7 +503,7 @@ export function Settings({
               )}
             </>
           )}
-          <p className="hint">CloudNotes 2.2.0 · 当前空间 {Object.keys(s.entries).length} 条记录</p>
+          <p className="hint">CloudNotes 2.5.0 · 当前空间 {Object.keys(s.entries).length} 条记录</p>
         </>
       )}
       {tab === '同步服务地址' && <ServerForm />}

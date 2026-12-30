@@ -2,6 +2,12 @@ import { useMemo, useEffect, useLayoutEffect, useRef, useState, type CSSProperti
 import { shelf, loadChapters, insertBook, removeBook, saveBook, type Book, type Point } from './bookShelf'
 import {
   BookOpen,
+  CloudUpload,
+  CloudCheck,
+  RefreshCw,
+  LibraryBig,
+  HardDrive,
+  Globe,
   Bookmark,
   BookmarkCheck,
   ArrowLeft,
@@ -17,13 +23,23 @@ import {
   Check,
   BookOpenText,
 } from 'lucide-react'
-import { readBook, type Novel, type Chapter } from './bookFormat'
-import { uid, current, blank, put } from './data'
+import { bookAccept, bookFormatList, readBook, chapterMatches, type Novel, type Chapter } from './bookFormat'
+import { uid, current, blank, put, NetworkError } from './data'
 import { Modal, errorMsg } from './ui'
 import { useTurnSettings, TurnSettings } from './TurnSettings'
 import { usePageTurn } from './usePageTurn'
-import { indexText, columnOf, pageAtRatio, stepPage, type Step, type View } from './pageTurn'
+import {
+  indexText,
+  columnOf,
+  pageAtRatio,
+  stepPage,
+  watchReadingArea,
+  type Step,
+  type View,
+} from './pageTurn'
 import './books.css'
+import { CloudShelf } from './cloudShelf'
+import { syncProgress, uploadBook } from './libraryClient'
 
 const example: Novel = {
   title: '灯塔来信',
@@ -60,7 +76,51 @@ function Cover({ book }: { book: Book }) {
     </span>
   )
 }
-export function Books({ space }: { space: string }) {
+export function Books({ space, login }: { space: string; login: () => void }) {
+  const [tab, view] = useState('本机书架')
+  const working = useRef(false)
+  const [notice, say] = useState('')
+  const [updateKey, bump] = useState(0)
+  const statusRef = useRef<HTMLParagraphElement>(null)
+  async function perform(task: (show: (s: string) => void) => Promise<void>) {
+    if (working.current) return
+    working.current = true
+    wait('正在连接书库…')
+    report('')
+    say('')
+    try {
+      await task(wait)
+    } catch (e) {
+      report(
+        e instanceof DOMException && e.name === 'QuotaExceededError'
+          ? '本机空间不足，无法缓存电子书'
+          : (e as Error).message || '操作未完成，请重试',
+      )
+    } finally {
+      working.current = false
+      wait('')
+    }
+  }
+  function backup(b: Book) {
+    if (
+      !b.cloudId &&
+      !confirm('将《' + b.title + '》的章节正文、进度和书签上传到当前账号的私人书库？请保留原始文件。')
+    )
+      return
+    void perform(async (show) => {
+      if (b.cloudId) {
+        const book = await syncProgress(space, b, true)
+        say(
+          book.pending
+            ? '仍保留两端进度，下次可再次同步'
+            : book.cloudId
+              ? '已同步进度和书签'
+              : '云端书籍已移除，已保留本机副本',
+        )
+      } else say(await uploadBook(space, b, show))
+      await refresh()
+    })
+  }
   const [books, set] = useState<Book[]>([]),
     [reading, open] = useState<{ book: Book; chapters: Chapter[] } | null>(null)
   const [loading, wait] = useState(''),
@@ -69,14 +129,66 @@ export function Books({ space }: { space: string }) {
   const [filter, pick] = useState('全部')
   const [dragging, drag] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (!reading && (issue || loading)) statusRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [issue, !!loading, !!reading])
   async function refresh() {
     set(await shelf(space))
   }
   useEffect(() => {
-    void refresh().catch(() => report('本机书架暂时无法打开'))
-  }, [space])
-  async function read(book: Book) {
+    let live = true
+    async function retry() {
+      if (reading || working.current) return
+      const local = await shelf(space)
+      if (!live) return
+      set(local)
+      const pending = local.filter((b) => b.pending && b.cloudId)
+      if (!pending.length || space === 'guest') return
+      if (!navigator.onLine) {
+        say('已保存到本机，联网后会尝试同步')
+        return
+      }
+      let failed = false,
+        conflict = false
+      for (const book of pending) {
+        if (!live || working.current) return
+        try {
+          await syncProgress(space, book, false)
+        } catch (e) {
+          failed = true
+          if (e instanceof NetworkError && e.status === 409) conflict = true
+          if (e instanceof NetworkError && !e.status) break
+        }
+      }
+      if (!live || working.current) return
+      set(await shelf(space))
+      bump((v) => v + 1)
+      say(
+        conflict
+          ? '另一台设备已有新进度，请到本机书架点击「进度待同步」选择保留哪一份'
+          : failed
+            ? '进度已保存在本机，可在本机书架重试同步'
+            : '本机阅读记录已更新',
+      )
+    }
+    const load = () => void retry().catch(() => report('本机书架暂时无法打开'))
+    load()
+    window.addEventListener('online', load)
+    return () => {
+      live = false
+      window.removeEventListener('online', load)
+    }
+  }, [space, !!reading])
+  async function read(book: Book, restart = false) {
     try {
+      if (book.cloudId && navigator.onLine) {
+        try {
+          book = await syncProgress(space, book, true)
+        } catch {
+          say('暂时无法同步，已打开本机副本')
+        }
+      }
+      if (restart) book = { ...book, index: 0, ratio: 0, anchor: 0 }
       const chapters = await loadChapters(space, book.id)
       if (!chapters) {
         await refresh()
@@ -90,6 +202,8 @@ export function Books({ space }: { space: string }) {
   }
   async function add(file?: File) {
     if (loading) return
+    view('本机书架')
+    say('')
     wait(file ? '正在解析电子书…' : '正在打开…')
     report('')
     try {
@@ -97,7 +211,13 @@ export function Books({ space }: { space: string }) {
       const known = books.find(
         (b) => b.title === novel.title && b.kind === novel.kind && b.author === novel.author,
       )
-      if (known && (!file || !confirm('书架里已有同名书。确定导入另一份？取消将打开现有书籍。'))) {
+      if (
+        known &&
+        (!file ||
+          !confirm(
+            '书架里已有同名书。点「确定」用新目录导入一份副本，旧书、进度和书签都会保留。点「取消」打开旧书。',
+          ))
+      ) {
         await read(known)
         return
       }
@@ -120,7 +240,8 @@ export function Books({ space }: { space: string }) {
     }
   }
   async function remove(book: Book) {
-    if (!confirm('从本机书架移除《' + book.title + '》和它的书签？原始文件不受影响。')) return
+    if (book.pending && !confirm('这本书尚有未同步的进度或书签。继续移除将丢弃本机更改。是否继续？')) return
+    if (!confirm('从本机书架移除《' + book.title + '》和它的书签？原始文件和已上传的副本不受影响。')) return
     await removeBook(space, book.id)
     await refresh()
   }
@@ -154,7 +275,7 @@ export function Books({ space }: { space: string }) {
         e.preventDefault()
         drag(false)
         if (loading || reading) return
-        if (e.dataTransfer.files.length !== 1) return report('请每次拖入一本 EPUB 或 TXT 小说')
+        if (e.dataTransfer.files.length !== 1) return report('每次请拖入一本书')
         void add(e.dataTransfer.files[0])
       }}
     >
@@ -169,7 +290,7 @@ export function Books({ space }: { space: string }) {
         type="file"
         disabled={!!loading}
         hidden
-        accept=".epub,.txt,application/epub+zip,text/plain"
+        accept={bookAccept}
         ref={input}
         onChange={(e) => {
           const f = e.target.files?.[0]
@@ -177,113 +298,180 @@ export function Books({ space }: { space: string }) {
           if (f) void add(f)
         }}
       />
-      {(issue || loading) && (
-        <p role="status" className={issue ? 'error' : 'hint'}>
-          {issue || loading}
+      <nav className="shelf-nav" aria-label="电子书视图">
+        {(
+          [
+            ['本机书架', HardDrive],
+            ['在线找书', Globe],
+            ['私人书库', LibraryBig],
+          ] as const
+        ).map(([name, Icon]) => (
+          <button
+            key={name}
+            aria-pressed={tab === name}
+            disabled={!!loading}
+            onClick={() => {
+              view(name)
+              report('')
+              say('')
+            }}
+          >
+            <Icon aria-hidden="true" />
+            {name}
+          </button>
+        ))}
+      </nav>
+      {(issue || loading || notice) && (
+        <p ref={statusRef} role="status" className={'shelf-status' + (issue ? ' error' : '')}>
+          {issue || loading || notice}
         </p>
       )}
-      {recent ? (
-        <div className="reading-banner">
-          <Cover book={recent} />
-          <div className="grow">
-            <small>
-              {recent.progress === 100 ? '已读完' : '上次读到'} · {recent.progress}%
-            </small>
-            <h2>{recent.title}</h2>
-            <p>{recent.chapter}</p>
-            <progress className="reading-meter" aria-label="上次阅读进度" max={100} value={recent.progress} />
-            <button
-              className="primary"
-              onClick={() =>
-                void read(recent.progress === 100 ? { ...recent, index: 0, ratio: 0, anchor: 0 } : recent)
-              }
-            >
-              <BookOpenText />
-              {recent.progress === 100 ? '重新阅读' : '继续阅读'}
-            </button>
-          </div>
-        </div>
+      {tab !== '本机书架' ? (
+        <CloudShelf
+          key={tab}
+          updateKey={updateKey}
+          online={tab === '在线找书'}
+          space={space}
+          read={read}
+          busy={!!loading}
+          login={login}
+          local={books}
+          refresh={refresh}
+          perform={perform}
+          importFile={() => input.current?.click()}
+        />
       ) : (
-        <div className="reading-banner intro">
-          <div className="grow">
-            <span className="reading-kicker">
-              <BookOpenText />
-              我的随身书架
-            </span>
-            <h2>今天，读几页吧</h2>
-            <p>导入 EPUB 或 TXT 小说，自动记住上次读到的地方。</p>
-            <button className="primary" disabled={!!loading} onClick={() => void add()}>
-              试读《灯塔来信》
-              <ChevronRight />
-            </button>
-          </div>
-          <img className="reading-art" src="/reading.svg" alt="" />
-        </div>
-      )}
-      <div className="section-title">
-        <h2>
-          我的书架 <small>{books.length} 本</small>
-        </h2>
-        {books.length > 0 && (
-          <div className="search-input">
-            <Search />
-            <input
-              aria-label="搜索书架"
-              placeholder="书名或作者"
-              value={query}
-              onChange={(e) => search(e.target.value)}
-            />
-          </div>
-        )}
-      </div>
-      {books.length > 0 && (
-        <div className="tabs">
-          {['全部', '在读', '已读完'].map((label) => (
-            <button key={label} aria-pressed={filter === label} onClick={() => pick(label)}>
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="book-grid">
-        {shown.map((book) => (
-          <article key={book.id} className="surface">
-            <button className="novel-card" onClick={() => void read(book)}>
-              <Cover book={book} />
-              <span className="grow">
-                <strong>{book.title}</strong>
+        <>
+          {recent ? (
+            <div className="reading-banner">
+              <Cover book={recent} />
+              <div className="grow">
                 <small>
-                  {book.author || book.kind} · {book.count} 章
+                  {recent.progress === 100 ? '已读完' : '上次读到'} · {recent.progress}%
                 </small>
-                <span className="book-bar">
-                  <i style={{ width: book.progress + '%' }} />
+                <h2>{recent.title}</h2>
+                <p>{recent.chapter}</p>
+                <progress
+                  className="reading-meter"
+                  aria-label="上次阅读进度"
+                  max={100}
+                  value={recent.progress}
+                />
+                <button
+                  className="primary"
+                  disabled={!!loading}
+                  onClick={() => void perform(async () => read(recent, recent.progress === 100))}
+                >
+                  <BookOpenText />
+                  {recent.progress === 100 ? '重新阅读' : '继续阅读'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="reading-banner intro">
+              <div className="grow">
+                <span className="reading-kicker">
+                  <BookOpenText />
+                  我的随身书架
                 </span>
-                <small>
-                  已读 {book.progress}% · {book.marks.length} 个书签
-                </small>
-              </span>
+                <h2>今天，读几页吧</h2>
+                <p>导入 MOBI、EPUB、PDF 等电子书，自动记住上次读到的地方。</p>
+                <button className="primary" disabled={!!loading} onClick={() => void add()}>
+                  试读《灯塔来信》
+                  <ChevronRight />
+                </button>
+              </div>
+              <img className="reading-art" src="/reading.svg" alt="" />
+            </div>
+          )}
+          <div className="section-title">
+            <h2>
+              我的书架 <small>{books.length} 本</small>
+            </h2>
+            {books.length > 0 && (
+              <div className="search-input">
+                <Search />
+                <input
+                  aria-label="搜索书架"
+                  placeholder="书名或作者"
+                  value={query}
+                  onChange={(e) => search(e.target.value)}
+                />
+              </div>
+            )}
+          </div>
+          {books.length > 0 && (
+            <div className="tabs">
+              {['全部', '在读', '已读完'].map((label) => (
+                <button key={label} aria-pressed={filter === label} onClick={() => pick(label)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="book-grid">
+            {shown.map((book) => (
+              <article key={book.id} className={space === 'guest' ? 'surface' : 'surface cloud-linked'}>
+                <button
+                  className="novel-card"
+                  disabled={!!loading}
+                  onClick={() => void perform(async () => read(book))}
+                >
+                  <Cover book={book} />
+                  <span className="grow">
+                    <strong>{book.title}</strong>
+                    <small>
+                      {book.author || book.kind} · {book.count} {book.kind === 'PDF' ? '段' : '章'}
+                    </small>
+                    <span className="book-bar">
+                      <i style={{ width: book.progress + '%' }} />
+                    </span>
+                    <small>
+                      已读 {book.progress}% · {book.marks.length} 个书签
+                    </small>
+                  </span>
+                </button>
+                <button
+                  className="icon"
+                  disabled={!!loading}
+                  aria-label={'移除 ' + book.title}
+                  onClick={() => void remove(book).catch(errorMsg)}
+                >
+                  <Trash2 />
+                </button>
+                {space !== 'guest' && (
+                  <button
+                    className={'book-backup' + (book.pending ? ' awaiting' : '')}
+                    disabled={!!loading}
+                    onClick={() => backup(book)}
+                  >
+                    {book.cloudId ? book.pending ? <RefreshCw /> : <CloudCheck /> : <CloudUpload />}
+                    {book.cloudId
+                      ? book.pending
+                        ? '进度待同步 · 点击处理'
+                        : '已存入 · 同步进度'
+                      : '存入私人书库'}
+                  </button>
+                )}
+              </article>
+            ))}
+            <button className="book-add" disabled={!!loading} onClick={() => input.current?.click()}>
+              <Plus />
+              <span className="phone">{books.length ? '导入新书' : '添加第一本书'}</span>
+              <span className="desktop">点击或拖入电子书</span>
             </button>
-            <button
-              className="icon"
-              aria-label={'移除 ' + book.title}
-              onClick={() => void remove(book).catch(errorMsg)}
-            >
-              <Trash2 />
-            </button>
-          </article>
-        ))}
-        <button className="book-add" disabled={!!loading} onClick={() => input.current?.click()}>
-          <Plus />
-          <span className="phone">{books.length ? '导入新书' : '添加第一本书'}</span>
-          <span className="desktop">点击或拖入 EPUB、TXT 文件</span>
-        </button>
-      </div>
-      {books.length > 0 && !shown.length && <p className="hint">没有符合条件的书籍。</p>}
-      <p className="shelf-note">
-        阅读时轻点正文中央可显示或收起工具栏。支持未加密的文字版 EPUB 和 TXT，单本最多 32
-        MB。书籍、进度和书签仅保存在本机
-        {space === 'guest' ? '访客空间' : '当前账号下'}，请保留原文件。
-      </p>
+          </div>
+          {books.length > 0 && !shown.length && <p className="hint">没有符合条件的书籍。</p>}
+          <p className="shelf-note">
+            阅读时轻点正文中央可显示或收起工具栏。支持 {bookFormatList}，单本最多 32
+            MB。仅提取未加密的文字正文，PDF 按原页码分段，图片和扫描页不会导入。
+            {space === 'guest'
+              ? '当前书架仅在本机。登录后可在自己的账号中导入并上传电子书。'
+              : '导入的书籍仅在本机，点击「存入私人书库」后才会上传。'}
+            请保留原文件。
+          </p>
+        </>
+      )}
       {reading && (
         <Reader
           {...reading}
@@ -291,6 +479,7 @@ export function Books({ space }: { space: string }) {
           close={(b) => {
             set((prev) => [b, ...prev.filter((x) => x.id !== b.id)])
             open(null)
+            if (b.pending) say('已保存到本机，等待同步')
           }}
         />
       )}
@@ -332,6 +521,7 @@ function Reader({
   const last = useRef(book),
     timer = useRef(0)
   const chapter = chapters[point.index]
+  const sectionLabel = book.kind === 'PDF' ? chapter.title : `${point.index + 1} / ${chapters.length} 章`
   const paragraphs = useMemo(
     () =>
       chapter.text.split('\n').map((p, i) => {
@@ -390,7 +580,7 @@ function Reader({
   }
   function sync(force = false, marks = last.current.marks, keepAnchor?: number) {
     const el = pane.current
-    if (!el || !text.current) return
+    if (!el?.clientHeight || !el.clientWidth || !text.current || laidOut.current !== point) return
     const { page, pages } = pageRef.current
     const range = el.scrollHeight - el.clientHeight
     const ratio = paged
@@ -410,6 +600,7 @@ function Reader({
     setMarkedId(marked?.id)
     const next = {
       ...last.current,
+      pending: !!last.current.cloudId,
       index: point.index,
       ratio,
       anchor,
@@ -424,9 +615,20 @@ function Reader({
     if (force) save()
     else timer.current = window.setTimeout(save, 240)
   }
-  function exit() {
-    save()
-    close(last.current)
+  const leaving = useRef(false)
+  async function exit() {
+    if (leaving.current) return
+    leaving.current = true
+    clearTimeout(timer.current)
+    try {
+      const copy = last.current
+      const ok = await saveBook(space, copy)
+      if (!ok) message('本机书架已更新，请重新打开这本书')
+      close(copy)
+    } catch {
+      leaving.current = false
+      message('无法保存进度，请检查本机空间')
+    }
   }
   useLayoutEffect(() => {
     const el = reader.current!
@@ -439,7 +641,7 @@ function Reader({
     }
     document.addEventListener('visibilitychange', hide)
     return () => {
-      save()
+      if (!leaving.current) save()
       document.removeEventListener('visibilitychange', hide)
       el.close()
       document.body.style.overflow = old
@@ -477,42 +679,43 @@ function Reader({
   }
   const laidOut = useRef<typeof point | null>(null)
   useLayoutEffect(() => {
-    const changed = point !== laidOut.current
-    if (changed) {
-      text.current = indexText(body.current!, chapter.title.length)
-      laidOut.current = point
-      select('')
-    }
-    layout(changed ? point : last.current, changed ? point.hit : undefined)
-    // Reflow at the saved word after rotation or a change in the available area.
     const paneEl = pane.current!
-    let w = paneEl.clientWidth,
-      h = paneEl.clientHeight
-    const realign = () => {
-      if (w === paneEl.clientWidth && h === paneEl.clientHeight) return
-      w = paneEl.clientWidth
-      h = paneEl.clientHeight
-      reset()
-      layout(last.current)
+    function reflow() {
+      if (!paneEl.clientHeight || !paneEl.clientWidth) return
+      // A chapter opened while the view is hidden still needs its own target
+      // when it gets a real viewport, not the previous chapter's position.
+      const changed = point !== laidOut.current
+      if (changed) {
+        text.current = indexText(body.current!, chapter.title.length)
+        laidOut.current = point
+        select('')
+      } else reset()
+      layout(changed ? point : last.current, changed ? point.hit : undefined)
     }
-    const observer = new ResizeObserver(realign)
-    observer.observe(paneEl)
-    const fontsLoaded = () => layout(last.current)
+    const stopWatching = watchReadingArea(reader.current!, paneEl, reflow)
+    const fontsLoaded = () => reflow()
     document.fonts?.addEventListener('loadingdone', fontsLoaded)
     return () => {
-      observer.disconnect()
+      stopWatching()
       document.fonts?.removeEventListener('loadingdone', fontsLoaded)
     }
   }, [size, line, paged, point])
   function jump(index: number, ratio = 0, hit?: string, anchor?: number) {
     if (index < 0 || index >= chapters.length) return
-    if (!panel && index !== point.index) transition(index > point.index ? 1 : -1)
+    if (panel) reset()
+    else if (index !== point.index) transition(index > point.index ? 1 : -1)
     setTools(false)
     show('')
     go({ index, ratio, hit, anchor })
   }
   function flip(direction: Step) {
-    if (panel || window.getSelection()?.toString()) return
+    if (
+      panel ||
+      window.getSelection()?.toString() ||
+      !pane.current?.clientHeight ||
+      !pane.current.clientWidth
+    )
+      return
     setTools(false)
     const el = pane.current!
     if (!paged) {
@@ -576,9 +779,7 @@ function Reader({
   const found = useMemo(() => {
     if (panel !== 'index' || indexTab !== '目录') return []
     const term = query.trim()
-    return chapters
-      .map((c, i) => ({ title: c.title, i }))
-      .filter((c) => c.title.includes(term) || chapters[c.i].text.includes(term))
+    return chapterMatches(chapters, term)
   }, [chapters, panel, indexTab, query])
   return (
     <dialog
@@ -679,7 +880,7 @@ function Reader({
                   >
                     {point.index === chapters.length - 1
                       ? '全书完 · 返回书架'
-                      : '下一章 · ' + chapters[point.index + 1]?.title}
+                      : (book.kind === 'PDF' ? '下一段 · ' : '下一章 · ') + chapters[point.index + 1]?.title}
                     <ChevronRight />
                   </button>
                 )}
@@ -690,7 +891,7 @@ function Reader({
       </div>
       <footer>
         <span className="reader-detail" aria-hidden={!tools}>
-          {point.index + 1} / {chapters.length} 章
+          {sectionLabel}
           {paged && ' · ' + (view.page + 1) + ' / ' + view.pages + ' 页'}
         </span>
         <button
@@ -739,13 +940,11 @@ function Reader({
           <div className="chapter-links">
             <button disabled={point.index === 0} onClick={() => jump(point.index - 1)}>
               <ChevronLeft />
-              上一章
+              {book.kind === 'PDF' ? '上一段' : '上一章'}
             </button>
-            <span>
-              {point.index + 1} / {chapters.length} 章
-            </span>
+            <span>{sectionLabel}</span>
             <button disabled={point.index === chapters.length - 1} onClick={() => jump(point.index + 1)}>
-              下一章
+              {book.kind === 'PDF' ? '下一段' : '下一章'}
               <ChevronRight />
             </button>
           </div>
@@ -775,9 +974,12 @@ function Reader({
                     key={c.i}
                     className="list-action"
                     aria-current={point.index === c.i}
-                    onClick={() => jump(c.i, 0, query.trim())}
+                    onClick={() => jump(c.i, 0, c.hit)}
                   >
-                    <span className="grow">{c.title}</span>
+                    <span className="grow">
+                      {c.title}
+                      {c.hit && <small>正文匹配</small>}
+                    </span>
                     {point.index === c.i && <Check />}
                   </button>
                 ))

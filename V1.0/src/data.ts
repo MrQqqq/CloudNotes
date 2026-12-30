@@ -76,6 +76,7 @@ export const task = (text = '', date = iso()): Task => ({
 export const isDoc = (v: Item) => v.kind === 'memo' || v.kind === 'doc'
 export const plain = (s: string) =>
   s
+    .replace(/<\/?(?:u|mark|sup|sub|span)>|<span data-(?:ink|font|layout)="[a-z0-9-]+">/gi, '')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' [图片] ')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/(^|\n)\s{0,3}(?:#{1,6}\s+|>\s?|[-+*]\s+(?:\[[xX ]\]\s+)?)/g, ' ')

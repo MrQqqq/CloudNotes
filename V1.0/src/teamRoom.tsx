@@ -1,6 +1,9 @@
 import { useState, useEffect, useRef } from 'react'
 import {
   ArrowLeft,
+  FileText,
+  FileCode2,
+  Eye,
   Users,
   ClipboardCheck,
   MessageCircle,
@@ -9,43 +12,46 @@ import {
   X,
   CloudCheck,
   RefreshCw,
-  Bold,
-  Italic,
-  Heading2,
-  ListChecks,
-  List,
-  Quote,
   CloudOff,
   CopyPlus,
   Check,
 } from 'lucide-react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
+import { writingBlocks } from './typesetting'
 import { Markdown } from '@tiptap/markdown'
 import TaskList from '@tiptap/extension-task-list'
 import TaskItem from '@tiptap/extension-task-item'
 import { TableKit } from '@tiptap/extension-table'
 import Image from '@tiptap/extension-image'
 import Placeholder from '@tiptap/extension-placeholder'
-import { blank, put, notify } from './data'
+import { blank, put, notify, plain } from './data'
 import { DocumentTitle, Preview } from './ui'
 import { exportDoc } from './files'
-import { unsupported } from './editor'
+import { unsupported, writingMarks } from './writing'
+import { EditorTools, TableTools, FindReplace } from './writerTools'
+import { ExportDialog } from './exportDialog'
 import { useRoom, roles, canWrite, type Location, type Section, type Session } from './teamClient'
 import { Tasks, People, Talk, Versions } from './teamPanels'
 
-function RichBody({ s, discuss }: { s: Session; discuss: (quote: string) => void }) {
+import type { Command } from './commandBar'
+type TeamMenus = { file: Command[]; view: Command[]; extras: Command[] }
+function RichBody({ s, discuss, menus }: { s: Session; discuss: (quote: string) => void; menus: TeamMenus }) {
+  const [find, F] = useState(false)
   const latest = useRef(s)
   latest.current = s
   const text = s.doc!.body
   const last = useRef(text)
   const editor = useEditor({
     extensions: [
+      ...writingBlocks,
       StarterKit.configure({
+        paragraph: false,
+        heading: false,
         link: { openOnClick: false, defaultProtocol: 'https' },
-        underline: false,
         undoRedo: false,
       }),
+      ...writingMarks,
       TaskList,
       TaskItem,
       TableKit,
@@ -85,29 +91,10 @@ function RichBody({ s, discuss }: { s: Session; discuss: (quote: string) => void
     editor.commands.setTextSelection({ from: adjust(from), to: adjust(to) })
   }, [editor, text])
   if (!editor) return null
-  const tools = [
-    [Heading2, '小标题', () => editor.chain().focus().toggleHeading({ level: 2 }).run()],
-    [Bold, '粗体', () => editor.chain().focus().toggleBold().run()],
-    [Italic, '斜体', () => editor.chain().focus().toggleItalic().run()],
-    [List, '列表', () => editor.chain().focus().toggleBulletList().run()],
-    [ListChecks, '清单', () => editor.chain().focus().toggleTaskList().run()],
-    [Quote, '引用', () => editor.chain().focus().toggleBlockquote().run()],
-  ] as const
   return (
     <>
-      <div className="team-format">
-        {tools.map(([Icon, label, click]) => (
-          <button
-            className="icon"
-            key={label}
-            title={label}
-            aria-label={label}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={click}
-          >
-            <Icon />
-          </button>
-        ))}
+      {find && <FindReplace editor={editor} source={text} close={() => F(false)} />}
+      <EditorTools team editor={editor} source={text} find={() => F(true)} {...menus}>
         <button
           className="text-btn"
           onMouseDown={(e) => e.preventDefault()}
@@ -119,7 +106,8 @@ function RichBody({ s, discuss }: { s: Session; discuss: (quote: string) => void
           <MessageCircle />
           评论
         </button>
-      </div>
+      </EditorTools>
+      <TableTools editor={editor} />
       <EditorContent editor={editor} className="prose team-rich" />
     </>
   )
@@ -138,6 +126,8 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
   const [mode, M] = useState('普通')
   const [quote, Q] = useState('')
   const [copied, C] = useState(false)
+  const [exporting, E] = useState(false),
+    [searching, F] = useState(false)
   function open(panel: Section) {
     P(panel)
     S(true)
@@ -236,9 +226,71 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
       </div>
     )
   const view = !write ? '预览' : mode === '普通' && unsupported(doc.body) ? 'Markdown' : mode
+  const saveCopy = async () => {
+    if (copied) return
+    await put(snapshot())
+    C(true)
+    notify('已复制到个人文档库')
+    setTimeout(() => C(false), 2500)
+  }
+  const menus: TeamMenus = {
+    file: [
+      {
+        name: '重命名',
+        icon: FileText,
+        run: () => {
+          s.title.current?.focus()
+          s.title.current?.select()
+        },
+      },
+      { name: '存为个人文档', icon: CopyPlus, run: saveCopy },
+      { name: '历史版本', icon: History, run: () => open('versions') },
+      { name: '成员与权限', icon: Users, run: () => open('people') },
+      { name: '导出文档', icon: Download, run: () => E(true) },
+    ],
+    extras: [
+      { name: '团队任务', icon: ClipboardCheck, run: () => open('tasks') },
+      { name: '讨论与评论', icon: MessageCircle, run: () => open('talk') },
+    ],
+    view: [
+      {
+        name: '普通编辑',
+        icon: FileText,
+        active: view === '普通',
+        run: () => {
+          if (unsupported(doc.body)) notify('文中包含扩展语法，请使用 Markdown')
+          else M('普通')
+        },
+      },
+      { name: 'Markdown 源码', icon: FileCode2, active: view === 'Markdown', run: () => M('Markdown') },
+      { name: '预览', icon: Eye, run: () => M('预览') },
+    ],
+  }
+  const insert = (prefix: string, suffix = '', placeholder = '', replace = false) => {
+    const field = s.body.current
+    if (!field) return
+    const start = field.selectionStart,
+      end = field.selectionEnd
+    const value = replace ? '' : field.value.slice(start, end) || placeholder
+    const next = field.value.slice(0, start) + prefix + value + suffix + field.value.slice(end)
+    s.edit({ body: next })
+    requestAnimationFrame(() => {
+      field.focus()
+      field.setSelectionRange(start + prefix.length, start + prefix.length + value.length)
+    })
+  }
   const active = new Set(info.active.map((a) => a.uid))
   return (
     <div className="room">
+      {exporting && <ExportDialog item={snapshot()} close={() => E(false)} />}
+      {searching && view === 'Markdown' && (
+        <FindReplace
+          raw={s.body}
+          source={doc.body}
+          change={(body) => s.edit({ body })}
+          close={() => F(false)}
+        />
+      )}
       <header className="room-head">
         <div className="row">
           <button className="icon" aria-label="返回协作空间" onClick={back}>
@@ -255,21 +307,10 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
             <i />
             {active.size} 人在线
           </button>
-          <button
-            className="icon"
-            title="存为个人文档"
-            aria-label="存为个人文档"
-            onClick={async () => {
-              if (copied) return
-              await put(snapshot())
-              C(true)
-              notify('已复制到个人文档库')
-              setTimeout(() => C(false), 2500)
-            }}
-          >
+          <button className="icon" title="存为个人文档" aria-label="存为个人文档" onClick={saveCopy}>
             {copied ? <Check /> : <CopyPlus />}
           </button>
-          <button className="icon" title="导出 Markdown" aria-label="导出 Markdown" onClick={download}>
+          <button className="icon" title="导出文档" aria-label="导出文档" onClick={() => E(true)}>
             <Download />
           </button>
           <button className="primary" onClick={() => open('people')}>
@@ -330,8 +371,15 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
             <Preview body={doc.body} assets={s.assets} />
           ) : view === 'Markdown' ? (
             <>
-              <div className="team-format">
-                <small>Markdown 源码</small>
+              <EditorTools
+                team
+                editor={null}
+                source={doc.body}
+                raw={s.body}
+                insert={insert}
+                find={() => F(true)}
+                {...menus}
+              >
                 <button
                   className="text-btn"
                   onMouseDown={(e) => e.preventDefault()}
@@ -343,7 +391,7 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
                   <MessageCircle />
                   引用评论
                 </button>
-              </div>
+              </EditorTools>
               <textarea
                 ref={s.body}
                 aria-label="协作 Markdown 源码"
@@ -355,11 +403,11 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
               />
             </>
           ) : (
-            <RichBody s={s} discuss={discuss} />
+            <RichBody s={s} discuss={discuss} menus={menus} />
           )}
           <div className="between team-foot">
             <small>
-              {doc.body.replace(/\s/g, '').length} 字 · 版本 {info.seq}
+              {plain(doc.body).replace(/\s/g, '').length} 字 · 版本 {info.seq}
             </small>
             <small>协作空间</small>
           </div>
