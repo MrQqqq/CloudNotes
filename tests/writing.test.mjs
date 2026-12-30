@@ -16,7 +16,7 @@ for (const name of [
 const { Editor } = await import('@tiptap/core'),
   { default: StarterKit } = await import('@tiptap/starter-kit'),
   { Markdown } = await import('@tiptap/markdown'),
-  { writingMarks, unsupported, findText, replaceHits, headings, inkColor, inkToken, markdownBlocks, liveCaret, editSpan, livePreviewLine } = await import(
+  { writingMarks, unsupported, findText, replaceHits, headings, inkColor, inkToken, markdownBlocks, liveCaret, editSpan, livePreviewLine, sourceLines } = await import(
     '../src/writing.ts'
   ),
   { math, mathMarkup } = await import('../src/formula.ts'),
@@ -409,4 +409,7 @@ test('选区覆盖整行，写完的标题不用等换行就可以预览', () =>
   assert.equal(livePreviewLine('# '), false)
   assert.equal(livePreviewLine('正文'), false)
   assert.equal(livePreviewLine('- 一项'), true)
+  assert.equal(sourceLines('').length, 1)
+  assert.equal(sourceLines('甲\n').length, 2)
+  assert.equal(sourceLines('甲\n\n').length, 3)
 })

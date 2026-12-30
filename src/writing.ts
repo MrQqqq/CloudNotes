@@ -195,6 +195,21 @@ export function markdownBlocks(source: string) {
   return blocks
 }
 
+// Every newline is its own line, including the empty line after a trailing newline.
+export function sourceLines(source: string) {
+  const lines: { start: number; end: number }[] = []
+  let i = 0
+  for (;;) {
+    const nl = source.indexOf('\n', i)
+    if (nl < 0) {
+      lines.push({ start: i, end: source.length })
+      return lines
+    }
+    lines.push({ start: i, end: nl })
+    i = nl + 1
+  }
+}
+
 // A finished heading, list, quote or rule can render while the caret is still on that line.
 export function livePreviewLine(text: string) {
   if (!text || text.includes('\n')) return false

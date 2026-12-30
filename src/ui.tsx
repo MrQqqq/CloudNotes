@@ -8,6 +8,7 @@ import {
   type FormEvent,
   type Ref,
   type ClipboardEvent,
+  type KeyboardEvent,
   type MouseEvent,
   type RefObject,
 } from 'react'
@@ -29,7 +30,7 @@ import {
   NotebookPen,
 } from 'lucide-react'
 import { documentBody } from './document'
-import { editSpan, livePreviewLine } from './writing'
+import { editSpan, livePreviewLine, sourceLines } from './writing'
 import { paintMath } from './formula'
 import { overdue } from './calendar'
 import {
@@ -261,6 +262,59 @@ export const Preview = memo(function Preview({ body, assets }: { body: string; a
 })
 
 // One source editor. Lines outside the caret render in place; click a rendered line to see its source again.
+function LiveLines({
+  body,
+  lines,
+  assets,
+  onGap,
+  onBlock,
+}: {
+  body: string
+  lines: { start: number; end: number }[]
+  assets: Item['assets']
+  onGap: (cursor: number) => void
+  onBlock: (event: MouseEvent<HTMLElement>, source: string, origin: number) => void
+}) {
+  const nodes: ReactNode[] = []
+  let chunk: { start: number; end: number }[] = []
+  const flush = () => {
+    if (!chunk.length) return
+    const origin = chunk[0].start
+    const source = chunk.map((line) => body.slice(line.start, line.end)).join('\n')
+    nodes.push(
+      <div
+        key={origin}
+        className="live-doc"
+        onMouseDown={(event) => {
+          if (event.button !== 0) return
+          event.preventDefault()
+          onBlock(event, source, origin)
+        }}
+      >
+        <Preview body={source} assets={assets} />
+      </div>,
+    )
+    chunk = []
+  }
+  for (const line of lines) {
+    if (line.start === line.end) {
+      flush()
+      nodes.push(
+        <div
+          key={'gap-' + line.start}
+          className="live-break"
+          onMouseDown={(event) => {
+            if (event.button !== 0) return
+            event.preventDefault()
+            onGap(line.start)
+          }}
+        />,
+      )
+    } else chunk.push(line)
+  }
+  flush()
+  return <>{nodes}</>
+}
 export function MarkdownField({
   body,
   assets,
@@ -300,31 +354,45 @@ export function MarkdownField({
 }) {
   const [sel, setSel] = useState({ start: body.length, end: body.length })
   const [reveal, setReveal] = useState(false)
+  const [draft, setDraft] = useState<string | null>(null)
   const pending = useRef<{ start: number; end: number } | null>(null)
   const keepSource = useRef(false)
   const composing = useRef(false)
   const bodyRef = useRef(body)
-  const spanStart = useRef(0)
+  const spanRef = useRef({ start: 0, end: body.length })
+  const anchorRef = useRef(body.length)
   bodyRef.current = body
   const from = Math.max(0, Math.min(sel.start, body.length))
   const to = Math.max(0, Math.min(sel.end, body.length))
   const span = live ? editSpan(body, from, to) : { start: 0, end: body.length }
-  if (base) base.current = 0
-  const before = body.slice(0, span.start)
+  spanRef.current = span
+  if (base) base.current = live ? span.start : 0
   const shown = body.slice(span.start, span.end)
-  const after = body.slice(span.end)
-  const rows = Math.max(1, shown.split('\n').length)
   const fancy = live && !reveal && livePreviewLine(shown)
-  spanStart.current = span.start
+  const lines = live ? sourceLines(body) : []
+  const beforeLines = lines.filter((line) => line.start < span.start)
+  const afterLines = lines.filter((line) => line.start > span.end)
+  const limit = maxLength == null ? undefined : Math.max(0, maxLength - (body.length - shown.length))
   const putSel = (start: number, end: number) => {
     setSel((cur) => (cur.start === start && cur.end === end ? cur : { start, end }))
   }
   const showSource = (cursor: number, end = cursor) => {
     const next = editSpan(bodyRef.current, cursor, end).start
-    keepSource.current = next !== spanStart.current
+    keepSource.current = next !== spanRef.current.start
     pending.current = { start: cursor, end }
+    anchorRef.current = cursor
     putSel(cursor, end)
     setReveal(true)
+  }
+  const commit = (value: string, localStart: number, localEnd: number) => {
+    const { start, end } = spanRef.current
+    const next = bodyRef.current.slice(0, start) + value + bodyRef.current.slice(end)
+    const cursor = start + localStart
+    const cursorEnd = start + localEnd
+    pending.current = { start: cursor, end: cursorEnd }
+    anchorRef.current = cursor
+    putSel(cursor, cursorEnd)
+    onChange(next, cursor)
   }
   useEffect(() => {
     if (!place) return
@@ -349,27 +417,64 @@ export function MarkdownField({
       setReveal(true)
     } else setReveal(false)
   }, [live, span.start])
-  const pinLine = (input: HTMLTextAreaElement) => {
-    const lineHeight = parseFloat(getComputedStyle(input).lineHeight) || 0
-    const line = bodyRef.current.slice(0, spanStart.current).split('\n').length - 1
-    const top = line * lineHeight
-    if (lineHeight && Math.abs(input.scrollTop - top) > 1) input.scrollTop = top
-  }
   useLayoutEffect(() => {
     const input = field.current
     if (!input || !live || composing.current) return
     const mark = pending.current
-    if (mark) {
-      pending.current = null
-      input.focus()
-      input.setSelectionRange(mark.start, mark.end)
-    }
-    pinLine(input)
-    const frame = requestAnimationFrame(() => {
-      if (field.current) pinLine(field.current)
-    })
-    return () => cancelAnimationFrame(frame)
+    if (!mark) return
+    pending.current = null
+    input.focus()
+    const origin = span.start
+    const a = mark.start - origin
+    const b = mark.end - origin
+    input.setSelectionRange(Math.min(a, b), Math.max(a, b), a > b ? 'backward' : 'forward')
   })
+  const onDraftKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (composing.current || event.nativeEvent.isComposing || event.key === 'Process') return
+    const input = event.currentTarget
+    const localStart = input.selectionStart
+    const localEnd = input.selectionEnd
+    if (localStart !== localEnd) return
+    const source = bodyRef.current
+    const { start, end } = spanRef.current
+    const rows = sourceLines(source)
+    const index = rows.findIndex((line) => line.start === start)
+    const atFirst = !input.value.slice(0, localStart).includes('\n')
+    const atLast = !input.value.slice(localEnd).includes('\n')
+    const jump = (next: number) => {
+      event.preventDefault()
+      const anchor = event.shiftKey ? anchorRef.current : next
+      if (!event.shiftKey) anchorRef.current = next
+      pending.current = { start: anchor, end: next }
+      putSel(anchor, next)
+    }
+    if (event.key === 'ArrowUp' && atFirst && index > 0) {
+      const prev = rows[index - 1]
+      jump(prev.start + Math.min(localStart, prev.end - prev.start))
+    } else if (event.key === 'ArrowDown' && atLast && index >= 0 && index < rows.length - 1) {
+      const next = rows[index + 1]
+      const column = localStart - (input.value.lastIndexOf('\n') + 1)
+      jump(next.start + Math.min(Math.max(column, 0), next.end - next.start))
+    } else if (event.key === 'ArrowLeft' && atFirst && localStart === 0 && index > 0) jump(rows[index - 1].end)
+    else if (event.key === 'ArrowRight' && atLast && localEnd === input.value.length && index >= 0 && index < rows.length - 1)
+      jump(rows[index + 1].start)
+    else if (event.key === 'Backspace' && atFirst && localStart === 0 && start > 0) {
+      event.preventDefault()
+      const next = source.slice(0, start - 1) + source.slice(start)
+      pending.current = { start: start - 1, end: start - 1 }
+      anchorRef.current = start - 1
+      putSel(start - 1, start - 1)
+      onChange(next, start - 1)
+    } else if ((event.key === 'Delete' || event.key === 'Del') && atLast && localEnd === input.value.length && end < source.length) {
+      event.preventDefault()
+      const cursor = start + localEnd
+      const next = source.slice(0, end) + source.slice(end + 1)
+      pending.current = { start: cursor, end: cursor }
+      anchorRef.current = cursor
+      putSel(cursor, cursor)
+      onChange(next, cursor)
+    }
+  }
   const openRendered = (event: MouseEvent<HTMLElement>, source: string, origin: number) => {
     const root = event.currentTarget
     const hit = (event.target as HTMLElement).closest('h1,h2,h3,h4,h5,h6,p,li,pre,blockquote,hr')
@@ -419,18 +524,7 @@ export function MarkdownField({
         />
       ) : (
         <>
-          {before.trim() && (
-            <div
-              className="live-doc"
-              onMouseDown={(event) => {
-                if (event.button !== 0) return
-                event.preventDefault()
-                openRendered(event, before, 0)
-              }}
-            >
-              <Preview body={before} assets={assets} />
-            </div>
-          )}
+          <LiveLines body={body} lines={beforeLines} assets={assets} onGap={showSource} onBlock={openRendered} />
           <div className={fancy ? 'live-row is-view' : 'live-row'}>
             {fancy && (
               <div className="live-row-view">
@@ -441,53 +535,46 @@ export function MarkdownField({
               ref={field}
               aria-label={label}
               className={className + ' live-draft'}
-              style={{ height: fancy ? undefined : `calc(${rows} * 1.85em)` }}
-              value={body}
+              value={draft ?? shown}
+              style={fancy ? undefined : { height: `calc(${Math.max(1, (draft ?? shown).split('\n').length)} * 1.85em)` }}
               spellCheck={false}
               placeholder={body ? undefined : placeholder}
-              maxLength={maxLength}
-              onScroll={(event) => {
-                if (!composing.current) pinLine(event.currentTarget)
-                onScroll?.(event)
-              }}
+              maxLength={limit}
+              onScroll={onScroll}
               onBlur={onBlur}
               onPaste={onPaste}
+              onKeyDown={onDraftKey}
               onMouseDown={() => {
                 if (fancy) setReveal(true)
               }}
               onCompositionStart={() => {
                 composing.current = true
+                setDraft(field.current?.value ?? shown)
               }}
               onCompositionEnd={(event) => {
                 composing.current = false
-                putSel(event.currentTarget.selectionStart, event.currentTarget.selectionEnd)
+                setDraft(null)
+                commit(event.currentTarget.value, event.currentTarget.selectionStart, event.currentTarget.selectionEnd)
               }}
               onSelect={(event) => {
                 if (composing.current) return
-                putSel(event.currentTarget.selectionStart, event.currentTarget.selectionEnd)
-                onSelect?.(event.currentTarget.selectionStart)
+                const start = span.start + event.currentTarget.selectionStart
+                const end = span.start + event.currentTarget.selectionEnd
+                if (event.currentTarget.selectionStart === event.currentTarget.selectionEnd) anchorRef.current = start
+                putSel(start, end)
+                onSelect?.(start)
               }}
               onChange={(event) => {
-                if (composing.current) return
-                const cursor = event.target.selectionStart
-                putSel(cursor, event.target.selectionEnd)
-                onChange(event.target.value, cursor)
+                if (composing.current) {
+                  setDraft(event.target.value)
+                  return
+                }
+                setDraft(null)
+                commit(event.target.value, event.target.selectionStart, event.target.selectionEnd)
               }}
             />
           </div>
-          {after.replace(/^\n/, '').trim() && (
-            <div
-              className="live-doc"
-              onMouseDown={(event) => {
-                if (event.button !== 0) return
-                event.preventDefault()
-                const gap = after.startsWith('\n') ? 1 : 0
-                openRendered(event, after.slice(gap), span.end + gap)
-              }}
-            >
-              <Preview body={after.replace(/^\n/, '')} assets={assets} />
-            </div>
-          )}
+          <LiveLines body={body} lines={afterLines} assets={assets} onGap={showSource} onBlock={openRendered} />
         </>
       )}
     </div>
