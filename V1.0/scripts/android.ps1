@@ -27,6 +27,7 @@ try{
     foreach($d in @('classes','dex','assets','generated')){New-Item -ItemType Directory -Path $d | Out-Null}
     Copy-Item -LiteralPath (Join-Path $project 'dist') -Destination 'assets\web' -Recurse
     $source=Join-Path $project 'android'
+    Invoke-AndroidTool 'node.exe' @((Join-Path $PSScriptRoot 'android-icons.mjs'))
     Invoke-AndroidTool $aapt @('compile','--dir',(Join-Path $source 'res'),'-o','resources.zip')
     Invoke-AndroidTool $aapt @('link','-o','base.apk','--manifest',(Join-Path $source 'AndroidManifest.xml'),'-I',$platform,'--java','generated','--min-sdk-version','26','--target-sdk-version','36','resources.zip')
     $code=Get-ChildItem -Path (Join-Path $source 'src'),'generated' -Recurse -Filter '*.java' | ForEach-Object {$_.FullName}

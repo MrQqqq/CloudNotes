@@ -2,7 +2,7 @@ import { readFileSync, writeFileSync, mkdirSync, unlinkSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { build } from 'vite'
 import react from '@vitejs/plugin-react'
-import { Resvg } from '@resvg/resvg-js'
+import { renderIcon } from './icons.mjs'
 
 const dest = resolve('apple/Generated')
 const web = resolve(dest, 'Web')
@@ -33,13 +33,7 @@ if (!html.includes('<script defer src="/assets/')) throw Error('Unexpected Vite 
 writeFileSync(index, html)
 unlinkSync(resolve(web, 'manifest.webmanifest'))
 
-const svg = readFileSync('public/logo.svg', 'utf8')
-function png(size, mobile = false) {
-  const input = mobile
-    ? svg.replace(' rx="18"', '')
-    : svg.replace('viewBox="0 0 64 64"', 'viewBox="-6 -6 76 76"')
-  return new Resvg(input, { fitTo: { mode: 'width', value: size } }).render().asPng()
-}
+const png = (size, mobile = false) => renderIcon(size, mobile ? 'ios' : 'mac').asPng()
 for (const size of [120, 152, 167, 180])
   writeFileSync(resolve(icons, 'Icon' + size + '.png'), png(size, true))
 function record(type, bytes) {

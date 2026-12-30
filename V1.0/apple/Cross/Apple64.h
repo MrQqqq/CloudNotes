@@ -24,8 +24,12 @@ enum { NSRegularExpressionSearch=1024, NSUTF8StringEncoding=4, NSDataWritingAtom
 extern NSString *const NSFilePosixPermissions;
 extern SEL NSSelectorFromString(NSString *);
 extern NSString *NSStringFromClass(Class);
+// Clang folds ivar offsets for direct NSObject subclasses into their accessors.
+// Reserve the runtime's first word so ARC never treats isa as a strong property.
 __attribute__((objc_root_class))
-@interface NSObject
+@interface NSObject {
+    Class isa;
+}
 +(instancetype)alloc;
 +(instancetype)new;
 +(Class)class;

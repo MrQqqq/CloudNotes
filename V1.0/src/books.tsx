@@ -20,7 +20,6 @@ import {
 import { readBook, type Novel, type Chapter } from './bookFormat'
 import { uid, current, blank, put } from './data'
 import { Modal, errorMsg } from './ui'
-import { Artwork } from './desk'
 import { useTurnSettings, TurnSettings } from './TurnSettings'
 import { usePageTurn } from './usePageTurn'
 import { indexText, columnOf, pageAtRatio, stepPage, type Step, type View } from './pageTurn'
@@ -160,7 +159,10 @@ export function Books({ space }: { space: string }) {
       }}
     >
       <div className="page-title row between">
-        <h1>电子书</h1>
+        <h1>
+          <BookOpen />
+          电子书
+        </h1>
         {upload}
       </div>
       <input
@@ -189,6 +191,7 @@ export function Books({ space }: { space: string }) {
             </small>
             <h2>{recent.title}</h2>
             <p>{recent.chapter}</p>
+            <progress className="reading-meter" aria-label="上次阅读进度" max={100} value={recent.progress} />
             <button
               className="primary"
               onClick={() =>
@@ -214,7 +217,7 @@ export function Books({ space }: { space: string }) {
               <ChevronRight />
             </button>
           </div>
-          <Artwork n={1} />
+          <img className="reading-art" src="/reading.svg" alt="" />
         </div>
       )}
       <div className="section-title">
@@ -277,7 +280,8 @@ export function Books({ space }: { space: string }) {
       </div>
       {books.length > 0 && !shown.length && <p className="hint">没有符合条件的书籍。</p>}
       <p className="shelf-note">
-        支持未加密的文字版 EPUB 和 TXT，单本最多 32 MB。书籍、进度和书签仅保存在本机
+        阅读时轻点正文中央可显示或收起工具栏。支持未加密的文字版 EPUB 和 TXT，单本最多 32
+        MB。书籍、进度和书签仅保存在本机
         {space === 'guest' ? '访客空间' : '当前账号下'}，请保留原文件。
       </p>
       {reading && (
@@ -315,7 +319,9 @@ function Reader({
   const [panel, show] = useState(''),
     [query, Q] = useState(''),
     [indexTab, tab] = useState('目录')
-  const [size, font] = useState(Number(localStorage.getItem('cn-font-reader')) || 19)
+  const [tools, setTools] = useState(false)
+  const [keyboardTools, setKeyboardTools] = useState(false)
+  const [size, font] = useState(Number(localStorage.getItem('cn-font-reader')) || 18)
   const [line, spacing] = useState(Number(localStorage.getItem('cn-line-reader')) || 1.95)
   const [theme, paper] = useState<Theme>(
     (localStorage.getItem('cn-paper') as Theme) ||
@@ -356,6 +362,7 @@ function Reader({
     settings.effect,
     settings.alsoTap,
     flip,
+    toggleTools,
   )
   const [view, setView] = useState<View>({ page: 0, pages: 1 })
   const pageRef = useRef(view)
@@ -363,6 +370,19 @@ function Reader({
   const [markedId, setMarkedId] = useState<string>()
   const body = useRef<HTMLElement>(null)
   const text = useRef<ReturnType<typeof indexText> | null>(null)
+  function toggleTools() {
+    if (!panel && !window.getSelection()?.toString()) setTools((visible) => !visible)
+  }
+  function openIndex() {
+    Q('')
+    tab('目录')
+    show('index')
+  }
+  useEffect(() => {
+    if (!tools || panel || keyboardTools) return
+    const hide = window.setTimeout(() => setTools(false), 3000)
+    return () => clearTimeout(hide)
+  }, [tools, panel, keyboardTools, markedId])
   function save() {
     clearTimeout(timer.current)
     const copy = last.current
@@ -411,6 +431,7 @@ function Reader({
   useLayoutEffect(() => {
     const el = reader.current!
     el.showModal()
+    pane.current!.focus({ preventScroll: true })
     const old = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     const hide = () => {
@@ -458,7 +479,7 @@ function Reader({
   useLayoutEffect(() => {
     const changed = point !== laidOut.current
     if (changed) {
-      text.current = indexText(body.current!)
+      text.current = indexText(body.current!, chapter.title.length)
       laidOut.current = point
       select('')
     }
@@ -486,11 +507,13 @@ function Reader({
   function jump(index: number, ratio = 0, hit?: string, anchor?: number) {
     if (index < 0 || index >= chapters.length) return
     if (!panel && index !== point.index) transition(index > point.index ? 1 : -1)
+    setTools(false)
     show('')
     go({ index, ratio, hit, anchor })
   }
   function flip(direction: Step) {
     if (panel || window.getSelection()?.toString()) return
+    setTools(false)
     const el = pane.current!
     if (!paged) {
       if (
@@ -559,7 +582,7 @@ function Reader({
   }, [chapters, panel, indexTab, query])
   return (
     <dialog
-      className={'reader paper-' + theme}
+      className={'reader paper-' + theme + (tools ? ' tools-open' : '')}
       ref={reader}
       aria-label={book.title}
       onCancel={(e) => {
@@ -578,6 +601,11 @@ function Reader({
           window.getSelection()?.toString()
         )
           return
+        if (e.key === 'Enter' && e.target === pane.current) {
+          e.preventDefault()
+          toggleTools()
+          return
+        }
         if (
           ['ArrowRight', 'ArrowLeft', 'PageUp', 'PageDown'].includes(e.key) ||
           (paged && ['ArrowUp', 'ArrowDown'].includes(e.key))
@@ -587,21 +615,21 @@ function Reader({
         }
       }}
     >
-      <header>
+      <h1 className="reader-chapter" inert={tools}>
+        <button onClick={toggleTools} aria-label={chapter.title + '，显示阅读工具栏'} title="显示阅读工具栏">
+          {chapter.title}
+        </button>
+      </h1>
+      <header
+        inert={!tools}
+        onFocus={(e) => setKeyboardTools(e.target.matches(':focus-visible'))}
+        onBlur={() => setKeyboardTools(false)}
+      >
         <button className="icon" aria-label="返回书架" onClick={exit}>
           <ArrowLeft />
         </button>
         <strong>{book.title}</strong>
-        {paged && <span className="reader-percent">{state.progress}%</span>}
-        <button
-          className="icon"
-          aria-label="目录与书签"
-          onClick={() => {
-            Q('')
-            tab('目录')
-            show('index')
-          }}
-        >
+        <button className="icon" aria-label="目录与书签" onClick={openIndex}>
           <List />
         </button>
         <button
@@ -616,15 +644,13 @@ function Reader({
           <Type />
         </button>
       </header>
-      <span className="book-bar">
-        <i style={{ width: state.progress + '%' }} />
-      </span>
       <div className="reader-stage">
         <section
           className={'reader-scroll' + (paged ? ' paged' : '')}
           tabIndex={0}
           ref={pane}
           aria-label="阅读正文"
+          aria-description="轻点正文中央或按回车键显示或收起工具栏"
           {...events}
           onScroll={
             paged
@@ -632,6 +658,7 @@ function Reader({
               : (e) => {
                   if (restoredScroll.current === e.currentTarget.scrollTop) return
                   restoredScroll.current = null
+                  setTools(false)
                   sync()
                 }
           }
@@ -640,7 +667,6 @@ function Reader({
           <div className="reader-leaf">
             <div className="reader-window">
               <article ref={body} key={point.index}>
-                <h1>{chapter.title}</h1>
                 {paragraphs}
                 {!paged && (
                   <button
@@ -663,29 +689,16 @@ function Reader({
         </section>
       </div>
       <footer>
+        <span className="reader-detail" aria-hidden={!tools}>
+          {point.index + 1} / {chapters.length} 章
+          {paged && ' · ' + (view.page + 1) + ' / ' + view.pages + ' 页'}
+        </span>
         <button
-          disabled={point.index === 0 && (!paged || view.page === 0)}
-          onClick={() => (paged ? flip(-1) : jump(point.index - 1))}
+          className="reader-progress"
+          aria-label={'阅读进度 ' + state.progress + '%，打开目录与书签'}
+          onClick={openIndex}
         >
-          <ChevronLeft />
-          {paged ? '上一页' : '上一章'}
-        </button>
-        <button
-          onClick={() => {
-            Q('')
-            tab('目录')
-            show('index')
-          }}
-        >
-          {point.index + 1} / {chapters.length} 章 ·{' '}
-          {paged ? view.page + 1 + ' / ' + view.pages + ' 页' : state.progress + '%'}
-        </button>
-        <button
-          disabled={!paged && point.index === chapters.length - 1}
-          onClick={() => (paged ? flip(1) : jump(point.index + 1))}
-        >
-          {paged ? '下一页' : '下一章'}
-          <ChevronRight />
+          {state.progress}%
         </button>
       </footer>
       {status && (
@@ -723,21 +736,19 @@ function Reader({
       )}
       {panel === 'index' && (
         <Modal title="目录与书签" onClose={() => show('')}>
-          {paged && (
-            <div className="chapter-links">
-              <button disabled={point.index === 0} onClick={() => jump(point.index - 1)}>
-                <ChevronLeft />
-                上一章
-              </button>
-              <span>
-                {point.index + 1} / {chapters.length} 章
-              </span>
-              <button disabled={point.index === chapters.length - 1} onClick={() => jump(point.index + 1)}>
-                下一章
-                <ChevronRight />
-              </button>
-            </div>
-          )}
+          <div className="chapter-links">
+            <button disabled={point.index === 0} onClick={() => jump(point.index - 1)}>
+              <ChevronLeft />
+              上一章
+            </button>
+            <span>
+              {point.index + 1} / {chapters.length} 章
+            </span>
+            <button disabled={point.index === chapters.length - 1} onClick={() => jump(point.index + 1)}>
+              下一章
+              <ChevronRight />
+            </button>
+          </div>
           <div className="switch full">
             {['目录', '书签'].map((t) => (
               <button key={t} aria-pressed={t === indexTab} onClick={() => tab(t)}>
@@ -774,7 +785,7 @@ function Reader({
                 <p>未找到相关章节</p>
               )
             ) : !state.marks.length ? (
-              <p className="hint">点阅读页右上角的书签图标，记下当前阅读位置。</p>
+              <p className="hint">轻点正文中央，再点右上角的书签图标，记下当前阅读位置。</p>
             ) : (
               state.marks.map((m) => (
                 <div className="row" key={m.id}>
@@ -806,52 +817,64 @@ function Reader({
         </Modal>
       )}
       {panel === 'font' && (
-        <Modal title="阅读设置" onClose={() => show('')}>
+        <Modal title="阅读设置" onClose={() => show('')} className="reading-preferences">
           <div className="stack reader-settings">
-            <TurnSettings settings={settings} />
-            <label>
-              字号 · {size}
-              <input
-                aria-label="阅读字号"
-                type="range"
-                min="15"
-                max="32"
-                value={size}
-                onChange={(e) => {
-                  font(+e.target.value)
-                  localStorage.setItem('cn-font-reader', e.target.value)
-                }}
-              />
-            </label>
-            <label>
-              行距 · {line}
-              <input
-                aria-label="阅读行距"
-                type="range"
-                min="1.5"
-                max="2.5"
-                step=".05"
-                value={line}
-                onChange={(e) => {
-                  spacing(+e.target.value)
-                  localStorage.setItem('cn-line-reader', e.target.value)
-                }}
-              />
-            </label>
-            <div className="paper-options">
-              {themes.map(([id, label]) => (
-                <button
-                  key={id}
-                  className={'paper-' + id}
-                  aria-pressed={theme === id}
-                  onClick={() => {
-                    paper(id)
-                    localStorage.setItem('cn-paper', id)
+            <div className="stack turn-settings">
+              <TurnSettings settings={settings} />
+            </div>
+            <div className="stack type-settings">
+              <div
+                className={'reading-sample paper-' + theme}
+                role="group"
+                aria-label="排版预览"
+                style={{ fontSize: size, lineHeight: line }}
+              >
+                <span>{chapter.text.trim().slice(0, 120)}</span>
+              </div>
+              <label>
+                字号 · {size}
+                <input
+                  aria-label="阅读字号"
+                  type="range"
+                  min="15"
+                  max="32"
+                  value={size}
+                  onChange={(e) => {
+                    font(+e.target.value)
+                    localStorage.setItem('cn-font-reader', e.target.value)
                   }}
-                >
-                  {label}
-                </button>
-              ))}
+                />
+              </label>
+              <label>
+                行距 · {line}
+                <input
+                  aria-label="阅读行距"
+                  type="range"
+                  min="1.5"
+                  max="2.5"
+                  step=".05"
+                  value={line}
+                  onChange={(e) => {
+                    spacing(+e.target.value)
+                    localStorage.setItem('cn-line-reader', e.target.value)
+                  }}
+                />
+              </label>
+              <div role="group" aria-label="阅读纸张" className="paper-options">
+                {themes.map(([id, label]) => (
+                  <button
+                    key={id}
+                    className={'paper-' + id}
+                    aria-pressed={theme === id}
+                    onClick={() => {
+                      paper(id)
+                      localStorage.setItem('cn-paper', id)
+                    }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
             <button className="primary" onClick={() => show('')}>
               完成

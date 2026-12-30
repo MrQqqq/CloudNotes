@@ -19,10 +19,11 @@ import { plannedForWeek } from './calendar'
 import { pairs } from './plans'
 
 type Theme = 'light' | 'dark' | 'auto'
-type Scene = 'harbor' | 'forest' | 'plain'
+type Scene = 'coast' | 'harbor' | 'forest' | 'plain'
 type Preferences = { theme: Theme; scene: Scene; name: string }
-const images = { harbor: '/harbor.png', forest: '/landscape.svg', plain: '' }
+const images = { coast: '/coast.svg', harbor: '/harbor.png', forest: '/landscape.svg', plain: '' }
 const covers = [
+  ['coast', '灯塔海岸'],
   ['harbor', '晴日海湾'],
   ['forest', '山林晨光'],
   ['plain', '简洁留白'],
@@ -36,7 +37,7 @@ export function useDesign(space: string) {
   const nameKey = 'cn-name-' + space
   const [settings, change] = useState<Preferences>(() => ({
     theme: (localStorage.getItem('cn-theme') as Theme) || 'light',
-    scene: (localStorage.getItem('cn-scene') as Scene) || 'harbor',
+    scene: (localStorage.getItem('cn-scene') as Scene) || 'coast',
     name: localStorage.getItem(nameKey) || '',
   }))
   function save(delta: Partial<Preferences>) {
@@ -53,7 +54,7 @@ export function useDesign(space: string) {
       document.documentElement.dataset.theme = dark ? 'dark' : 'light'
       document.documentElement.dataset.scene = settings.scene
       const color = document.querySelector('meta[name=theme-color]')
-      if (color) color.setAttribute('content', dark ? '#161d2a' : '#f6f8fc')
+      if (color) color.setAttribute('content', dark ? '#122027' : '#f4f7f8')
     }
     apply()
     scheme.addEventListener('change', apply)
@@ -83,8 +84,8 @@ export function DesignPanel({ design, close }: { design: Design; close: () => vo
           </div>
         </div>
         <div>
-          <h3>首页封面</h3>
-          <div className="theme-choices">
+          <h3>首页封面与配色</h3>
+          <div className="theme-choices cover-choices">
             {covers.map(([value, label]) => (
               <button
                 key={value}
@@ -93,7 +94,7 @@ export function DesignPanel({ design, close }: { design: Design; close: () => vo
                 onClick={() => save({ scene: value })}
               >
                 <span>
-                  {images[value] && <img src={images[value]} alt="" />}
+                  {images[value] && <img src={images[value]} alt="" loading="lazy" />}
                   {value === settings.scene && <Check />}
                 </span>
                 {label}
@@ -118,7 +119,19 @@ export function DesignPanel({ design, close }: { design: Design; close: () => vo
     </Modal>
   )
 }
-export function Welcome({ day, design, customize }: { day: string; design: Design; customize: () => void }) {
+export function Welcome({
+  day,
+  design,
+  customize,
+  count,
+  agenda,
+}: {
+  day: string
+  design: Design
+  customize: () => void
+  count: number
+  agenda: () => void
+}) {
   const [hour, H] = useState(new Date().getHours())
   useEffect(() => {
     const ticker = setInterval(() => H(new Date().getHours()), 30000)
@@ -140,11 +153,18 @@ export function Welcome({ day, design, customize }: { day: string; design: Desig
           </span>
           <Icon aria-hidden="true" />
         </h1>
-        <p>
-          <CalendarDays />
-          {date.getFullYear()} 年 {date.getMonth() + 1} 月 {date.getDate()} 日 <i />
-          {date.toLocaleDateString('zh-CN', { weekday: 'long' })}
-        </p>
+        <div className="today-line">
+          <p>
+            <CalendarDays />
+            {date.getFullYear()} 年 {date.getMonth() + 1} 月 {date.getDate()} 日 <i />
+            {date.toLocaleDateString('zh-CN', { weekday: 'long' })}
+          </p>
+          {count > 0 && (
+            <button className="today-link" onClick={agenda}>
+              今日待办 {count} <ChevronRight />
+            </button>
+          )}
+        </div>
       </div>
       <button aria-label="自定义首页" title="切换封面和外观" onClick={customize}>
         <Palette />
@@ -328,7 +348,7 @@ export function Overview({ items, day, view }: { items: Item[]; day: string; vie
         <div>
           <b>
             {weekly.filter((p) => p.t.done).length}
-            <em> / {weekly.length}</em>
+            {weekly.length > 0 && <em> / {weekly.length}</em>}
           </b>
           <small>计划完成</small>
         </div>

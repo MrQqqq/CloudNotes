@@ -210,7 +210,7 @@ export function TeamHub({
               登录或注册 <ArrowRight />
             </button>
           </div>
-          <Artwork n={4} />
+          <img className="team-art" src="/together.svg" alt="" />
         </div>
         <div className="team-features">
           {(
@@ -255,7 +255,10 @@ export function TeamHub({
   return (
     <div className="team-hub">
       <div className="page-title">
-        <h1>协作空间</h1>
+        <h1>
+          <Users />
+          协作空间
+        </h1>
         <button className="primary" onClick={create}>
           <Plus />
           新建协作文档

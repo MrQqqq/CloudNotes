@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, useRef, type ReactNode, type FormEvent } from 'react'
+import { memo, useEffect, useState, useRef, type ReactNode, type FormEvent, type Ref } from 'react'
 import {
   ArrowUpRight,
   X,
@@ -9,6 +9,7 @@ import {
   HardDrive,
   CloudAlert,
   FileText,
+  FileCode2,
   CalendarDays,
   AlarmClock,
   ChevronRight,
@@ -16,6 +17,7 @@ import {
   NotebookPen,
 } from 'lucide-react'
 import { marked } from 'marked'
+import { overdue } from './calendar'
 import DOMPurify from 'dompurify'
 import {
   type Item,
@@ -36,26 +38,59 @@ import {
 export type EditTask = (item: Item, t: Task, fresh?: boolean, proposedBody?: string) => void
 export type ViewDoc = (id: string, task?: string) => void
 export const errorMsg = (e: unknown) => notify(e instanceof Error ? e.message : '操作未完成')
+// Both editors keep single-line title data. A grid mirror wraps long titles even in older WebKit.
+export function DocumentTitle({
+  value,
+  change,
+  label,
+  ref,
+}: {
+  value: string
+  change: (title: string) => void
+  label: string
+  ref?: Ref<HTMLTextAreaElement>
+}) {
+  return (
+    <div className="document-title">
+      <span aria-hidden="true">{value + '\u200b'}</span>
+      <textarea
+        ref={ref}
+        rows={1}
+        aria-label={label}
+        value={value}
+        placeholder="添加标题"
+        maxLength={600}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.preventDefault()
+        }}
+        onChange={(e) => change(e.target.value.replace(/[\r\n]+/g, ' '))}
+      />
+    </div>
+  )
+}
 export function Modal({
   children,
   title,
   onClose,
   wide = false,
+  className = '',
 }: {
   children: ReactNode
   title: string
   onClose: () => void
   wide?: boolean
+  className?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const dlg = ref.current!
     dlg.showModal()
+    dlg.querySelector<HTMLElement>('[data-initial-focus]')?.focus({ preventScroll: true })
     return () => dlg.close()
   }, [])
   return (
     <dialog
-      className={wide ? 'wide' : ''}
+      className={wide ? 'wide ' + className : className}
       ref={ref}
       onCancel={(e) => {
         e.preventDefault()
@@ -83,7 +118,11 @@ export function Submit({
   label,
   children,
   className = 'primary',
+  actions,
+  disabled = false,
 }: {
+  disabled?: boolean
+  actions?: ReactNode
   action: () => Promise<unknown>
   label: string
   children?: ReactNode
@@ -93,6 +132,7 @@ export function Submit({
     [error, msg] = useState('')
   async function run(e: FormEvent) {
     e.preventDefault()
+    if (busy || disabled) return
     set(true)
     msg('')
     try {
@@ -103,6 +143,12 @@ export function Submit({
       set(false)
     }
   }
+  const submit = (
+    <button disabled={busy || disabled} className={className} type="submit">
+      {busy && <LoaderCircle className="spin" />}
+      {label}
+    </button>
+  )
   return (
     <form onSubmit={run} className="stack">
       {children}
@@ -111,10 +157,14 @@ export function Submit({
           {error}
         </div>
       )}
-      <button disabled={busy} className={className} type="submit">
-        {busy && <LoaderCircle className="spin" />}
-        {label}
-      </button>
+      {actions ? (
+        <div className="action-row form-actions">
+          {actions}
+          {submit}
+        </div>
+      ) : (
+        submit
+      )}
     </form>
   )
 }
@@ -161,8 +211,11 @@ export function SyncStatus({ login }: { login: () => void }) {
                   : [LoaderCircle, '正在同步']
   return (
     <button
+      aria-label={label}
       className={'sync ' + (s.storageError || s.expired || s.offline || s.error ? 'warning' : '')}
-      title={s.error || (s.last ? '最近同步 ' + when(s.last) : '本机保存，登录后可跨端同步')}
+      title={
+        s.error || (!s.account ? '本机保存，登录后可跨端同步' : s.last ? '最近同步 ' + when(s.last) : label)
+      }
       onClick={async () => {
         if (!s.account || s.expired) return login()
         await sync()
@@ -274,14 +327,14 @@ export function DocRow({
         ? '收件箱 · 备忘录'
         : '我的文档'
       : (index > 16 ? '…' : '') + text.slice(Math.max(0, index - 16), Math.max(60, index + 50))
-  const Icon = d.deleted ? Trash2 : d.kind === 'memo' ? NotebookPen : FileText
+  const Icon = d.deleted ? Trash2 : d.kind === 'memo' ? NotebookPen : d.mode === 'md' ? FileCode2 : FileText
   const photo = Object.entries(d.assets).find(([file]) => d.body.includes('assets/' + file))?.[1]
   const label = d.kind === 'memo' ? '备忘录' : d.mode === 'md' ? 'Markdown' : '普通文档'
   return (
     <div className="doc-row">
       <button onClick={() => open(d.id)} className="doc-open">
         <div className={'doc-icon ' + (d.kind === 'memo' ? 'memo' : d.mode === 'md' ? 'md' : '')}>
-          {d.mode === 'md' && d.kind !== 'memo' ? <b>M↓</b> : <Icon />}
+          <Icon />
         </div>
         <div className="grow">
           <strong>{visibleTitle(d)}</strong>
@@ -322,6 +375,8 @@ export function TaskRow({
   toggle: () => void
   showDate?: boolean
 }) {
+  const today = iso()
+  const label = (day: string) => (day.slice(0, 4) === today.slice(0, 4) ? day.slice(5) : day)
   return (
     <div className={'task-row ' + (t.done ? 'done' : '')}>
       <button
@@ -345,13 +400,20 @@ export function TaskRow({
               {visibleTitle(item)}
             </button>
           )}
+          {overdue(t, today) && <span className="warning">已逾期</span>}
           {showDate && t.date && (
             <span>
               <CalendarDays />
-              {t.date.slice(5)}
+              {t.due && t.date !== t.due
+                ? t.date.slice(0, 4) !== t.due.slice(0, 4)
+                  ? t.date + ' 至 ' + t.due
+                  : label(t.date) + ' 至 ' + label(t.due)
+                : label(t.date)}
             </span>
           )}
-          {t.due && <span className={!t.done && t.due < iso() ? 'warning' : ''}>{t.due.slice(5)} 截止</span>}
+          {t.due && (!showDate || !t.date) && (
+            <span className={!t.done && t.due < today ? 'warning' : ''}>{label(t.due)} 截止</span>
+          )}
           {t.at > 0 && (
             <span>
               <AlarmClock />
@@ -384,6 +446,8 @@ export function DateStrip({
           <button
             key={day}
             aria-pressed={day === date}
+            aria-current={iso() === day ? 'date' : undefined}
+            aria-label={day + ' 星期' + label + (marked?.has(day) ? ' · 有未完成计划' : '')}
             className={(iso() === day ? 'today' : '') + (marked?.has(day) ? ' has-event' : '')}
             title={day + (marked?.has(day) ? ' · 有未完成计划' : '')}
             onClick={() => change(day)}

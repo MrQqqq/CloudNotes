@@ -1,10 +1,10 @@
-import { Resvg } from '@resvg/resvg-js'
+import { renderIcon, windowsIcon } from './icons.mjs'
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-for (const width of [180, 192, 512]) {
-  const icon = new Resvg(readFileSync('public/logo.svg'), { fitTo: { mode: 'width', value: width } })
-  writeFileSync('dist/' + (width === 180 ? 'touch' : 'icon-' + width) + '.png', icon.render().asPng())
-}
+for (const width of [192, 512]) writeFileSync('dist/icon-' + width + '.png', renderIcon(width).asPng())
+writeFileSync('dist/touch.png', renderIcon(180, 'ios').asPng())
+writeFileSync('dist/maskable.png', renderIcon(512, 'maskable').asPng())
+writeFileSync('dist/favicon.ico', windowsIcon())
 const files = readdirSync('dist', { recursive: true, withFileTypes: true })
   .filter((f) => f.isFile() && f.name !== 'sw.js')
   .map((f) => (f.parentPath.slice(4) + '/' + f.name).replaceAll('\\', '/'))

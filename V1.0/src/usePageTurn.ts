@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type PointerEvent, type WheelEvent, type RefOb
 import {
   dragDistance,
   swipeDirection,
-  tapDirection,
+  tapAction,
   type TurnMode,
   type TurnEffect,
   type Step,
@@ -26,6 +26,7 @@ export function usePageTurn(
   effect: TurnEffect,
   alsoTap: boolean,
   flip: (direction: Step) => void,
+  toggleTools: () => void,
 ) {
   const finger = useRef<Gesture | null>(null)
   const stop = useRef(() => {})
@@ -113,7 +114,6 @@ export function usePageTurn(
     a.onfinish = cleanup
   }
   function onPointerDown(e: PointerEvent<HTMLElement>) {
-    if (mode === 'scroll') return
     if (!e.isPrimary || finger.current) {
       finger.current = null
       rebound()
@@ -137,7 +137,7 @@ export function usePageTurn(
       distance: 0,
       moved: false,
     }
-    if (e.pointerType !== 'mouse') e.currentTarget.setPointerCapture(e.pointerId)
+    if (mode !== 'scroll' && e.pointerType !== 'mouse') e.currentTarget.setPointerCapture(e.pointerId)
   }
   function onPointerMove(e: PointerEvent<HTMLElement>) {
     const g = finger.current
@@ -145,7 +145,7 @@ export function usePageTurn(
     const dx = e.clientX - g.x,
       dy = e.clientY - g.y
     if (Math.hypot(dx, dy) > 9) g.moved = true
-    if (!g.moved) return
+    if (!g.moved || mode === 'scroll') return
     if (window.getSelection()?.toString()) {
       finger.current = null
       rebound()
@@ -167,11 +167,12 @@ export function usePageTurn(
       dy = e.clientY - g.y,
       elapsed = e.timeStamp - g.time
     const el = e.currentTarget
-    const step =
-      !g.moved && Math.hypot(dx, dy) <= 9 && elapsed < 420 && (mode === 'tap' || alsoTap)
-        ? tapDirection(e.clientX - el.getBoundingClientRect().left, el.clientWidth)
+    const action =
+      !g.moved && Math.hypot(dx, dy) <= 9 && elapsed < 420
+        ? tapAction(e.clientX - el.getBoundingClientRect().left, el.clientWidth, mode, alsoTap)
         : swipeDirection(dragDistance(mode, dx, dy), extent(el), elapsed)
-    if (step) flip(step)
+    if (action === 'tools') toggleTools()
+    else if (action) flip(action)
     rebound()
   }
   function onPointerCancel() {

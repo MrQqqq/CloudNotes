@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CloudNotes · 使用与维护手册</title>
+<link rel="icon" href="@@LOGO@@">
+<style>
+*{box-sizing:border-box}
+:root{--ink:#1d3046;--muted:#536982;--blue:#006b73;--line:#dde5ef;--light:#f4f7f8;--paper:white;--select:#dcf5f1;--bar:264px;--head:68px}
+body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.9 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;overflow-wrap:anywhere}
+header{position:fixed;z-index:3;inset:0 0 auto;display:flex;align-items:center;gap:14px;height:var(--head);padding:0 28px;background:var(--paper);border-bottom:1px solid var(--line)}
+header b{font-size:20px;letter-spacing:-.35px}header small{color:var(--muted);padding-left:14px;border-left:1px solid var(--line)}
+header .version{background:var(--light);font-size:12px;font-weight:600;border-radius:6px;padding:1px 8px;color:var(--muted)}
+button,input{font:inherit;font-size:14px;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:5px 12px;cursor:pointer}
+button:hover,nav a:hover{background:var(--light);color:var(--blue)}
+:focus-visible{outline:3px solid #6d9af4;outline-offset:2px}
+#print{margin-left:auto}#menu{display:none}
+#progress{position:absolute;bottom:-1px;height:2px;left:0;background:#5485f6;width:0}
+aside{position:fixed;inset:var(--head) auto 0 0;width:var(--bar);background:var(--light);padding:26px 18px;overflow-y:auto;border-right:1px solid var(--line);z-index:2}
+aside input{width:100%;cursor:text;padding:8px 12px}
+#count,.kicker{color:var(--muted);font-size:12px;font-weight:650;letter-spacing:.09em}
+#count{margin:21px 12px 10px}
+nav a{display:flex;gap:13px;align-items:baseline;line-height:1.55;color:var(--ink);text-decoration:none;padding:12px;border-radius:8px;font-size:14px}
+nav a span{color:var(--muted);font:12px ui-monospace,Consolas,monospace}
+nav a.current,nav a:hover{background:var(--select);color:var(--blue);font-weight:600}
+#results a{display:block;border-bottom:1px solid var(--line)}
+#results small{display:block;font-weight:400;color:var(--muted);margin-top:5px}
+main{margin-left:var(--bar);padding:var(--head) clamp(22px,5.3vw,96px) 10vh}
+article{max-width:940px;margin:auto;padding:54px 0;border-bottom:1px solid var(--line);scroll-margin-top:var(--head)}
+h1,h2,h3{line-height:1.45;letter-spacing:-.022em;text-wrap:pretty}
+h1{margin:6px 0 20px;font-size:clamp(28px,3.2vw,44px)}
+h2{margin:2em 0 .65em;font-size:1.46em;scroll-margin-top:calc(var(--head) + 18px)}
+h3{font-size:1.13em;margin:1.6em 0 .5em;scroll-margin-top:calc(var(--head) + 18px)}
+.kicker{color:var(--blue)}
+article p{margin:.85em 0}
+article>p:first-of-type{font-size:1.07em;color:var(--muted)}
+a{color:var(--blue);text-underline-offset:4px;text-decoration-thickness:1px}
+ul,ol{padding-inline-start:1.6em}li+li{margin-top:.48em}
+blockquote{border-left:3px solid #5682e4;background:var(--light);border-radius:0 10px 10px 0;padding:6px 20px;margin:1.4em 0}
+.table-scroll{border:1px solid var(--line);border-radius:12px;overflow-x:auto;margin:1em 0}
+table{border-spacing:0;width:100%;font-size:.915em;line-height:1.75}
+th,td{text-align:left;padding:12px 14px;vertical-align:top;min-width:6.5em}
+th{background:var(--light);white-space:nowrap}td{border-top:1px solid var(--line)}
+td:first-child{font-weight:550;min-width:7.6em}tr:hover td{background:var(--light)}
+table:has(th:nth-child(5)) td:not(:first-child){min-width:5em;text-align:center}
+pre,code{font: .92em/1.7 ui-monospace,Consolas,"SFMono-Regular",monospace}
+code{background:var(--light);padding:.13em .27em;border-radius:4px}
+pre{background:#14283f;color:#ebf3ff;border-radius:12px;padding:19px 22px;overflow:auto}
+pre code{background:none;font-size:.95em;padding:0}
+#top{position:fixed;right:20px;bottom:18px;box-shadow:0 4px 14px #1f477415}
+@media(prefers-color-scheme:dark){
+:root{--ink:#e1e9f4;--muted:#a8b9cf;--blue:#79ddd1;--line:#34445a;--light:#1a283c;--paper:#111c2c;--select:#174547}}
+@media(max-width:880px){
+:root{--head:58px;--bar:min(360px,92vw)}
+header{padding:0 14px;gap:9px}header img{width:27px;height:27px}header b{font-size:17px}
+header small{display:none}#menu{display:block}#print{padding-inline:8px}
+aside{display:none;box-shadow:10px 14px 25px #0e274923;padding:16px}
+aside.open{display:block}aside input{font-size:16px}
+main{margin-left:0;padding-inline:18px}article{padding:35px 0}body{font-size:15px}
+th,td{padding:10px}pre{padding:14px}#top{right:12px}
+}
+@media(max-width:420px){header .version{display:none}}
+@media print{
+@page{margin:15mm}
+body{background:white;color:#172634;font-size:10pt;line-height:1.6;--line:#cbd3de;--light:#f4f5f6;--blue:#214b97;--muted:#384552}
+header,aside,#top{display:none}main{padding:0;margin:0}
+article{padding:0;border:0}article+article{break-before:page}
+h1,h2,h3{break-after:avoid}pre,blockquote,tr{break-inside:avoid}
+.table-scroll{overflow:visible}td,th,td:first-child,table:has(th:nth-child(5)) td:not(:first-child){min-width:0;white-space:normal;padding:5px}
+pre{white-space:pre-wrap;background:var(--light);color:#132f4a}
+}
+</style>
+</head>
+<body>
+<header>
+<button id="menu" aria-expanded="false" aria-controls="side">目录</button>
+<img src="@@LOGO@@" width="34" height="34" alt=""><b>CloudNotes</b>
+<small>使用与维护手册</small><span class="version">v@@VERSION@@</span>
+<button id="print">打印手册</button><div id="progress"></div>
+</header>
+<aside id="side">
+<input aria-label="搜索手册" type="search" placeholder="搜索手册   /" autocomplete="off">
+<div id="count" role="status">章节目录</div>
+<nav id="catalog">@@NAV@@</nav>
+<nav id="results" aria-label="搜索结果" hidden></nav>
+</aside>
+<main>@@CONTENT@@</main>
+<button id="top" title="回到顶部" hidden>↑ 顶部</button>
+<script>
+const el = id => document.getElementById(id)
+const search = document.querySelector('input')
+const chapters = [...document.querySelectorAll('article')]
+const links = [...document.querySelectorAll('#catalog a')]
+const sections = [...document.querySelectorAll('h1,h2,h3')].map(heading => {
+  let text = ''
+  for(let next=heading.nextElementSibling; next && !next.matches('h2,h3'); next=next.nextElementSibling){
+    text += ' '+next.textContent
+  }
+  return {hash:'#'+(heading.id || heading.parentNode.id),title:heading.textContent,text:text.replace(/\s+/g,' ')}
+})
+function showMenu(visible){
+  el('side').classList.toggle('open',visible)
+  el('menu').setAttribute('aria-expanded',String(visible))
+}
+function updateSearch(){
+  const q = search.value.trim().toLowerCase()
+  el('catalog').hidden = !!q
+  const out = el('results')
+  out.replaceChildren()
+  out.hidden = !q
+  if(q) for (const part of sections){
+    const pos = part.text.toLowerCase().indexOf(q)
+    if(pos < 0 && !part.title.toLowerCase().includes(q)) continue
+    const link = document.createElement('a')
+    link.href = part.hash
+    link.textContent = part.title
+    const snippet = document.createElement('small')
+    snippet.textContent = (pos>16?'…':'')+part.text.slice(Math.max(0,pos-16),Math.max(0,pos)+43)+'…'
+    link.append(snippet)
+    out.append(link)
+  }
+  el('count').textContent = q ? (out.childElementCount ? '找到 '+out.childElementCount+' 节' : '没有匹配内容，试试其他关键词') : '章节目录'
+  el('side').scrollTop = 0
+}
+function progress(){
+  const y = window.scrollY
+  el('progress').style.width = (100 * y / Math.max(1,document.documentElement.scrollHeight-innerHeight))+'%'
+  el('top').hidden = y < 550
+  const current = chapters.filter(a => a.getBoundingClientRect().top < 150).length-1
+  links.forEach((link,i)=>link.classList.toggle('current',i===Math.max(0,current)))
+}
+search.addEventListener('input',updateSearch)
+el('menu').onclick = () => showMenu(!el('side').classList.contains('open'))
+el('side').onclick = event => {if(event.target.closest('a')) showMenu(false)}
+document.querySelector('main').addEventListener('click',()=>showMenu(false))
+el('print').onclick = () => window.print()
+el('top').onclick = () => window.scrollTo(0,0)
+document.addEventListener('keydown',event=>{
+  if(event.key==='/' && document.activeElement!==search){
+    event.preventDefault()
+    showMenu(true)
+    search.focus()
+  }
+  if(event.key==='Escape'){
+    search.value=''
+    updateSearch()
+    showMenu(false)
+    search.blur()
+  }
+  if(event.key==='Enter' && document.activeElement===search) el('results').firstElementChild?.click()
+})
+addEventListener('scroll',progress,{passive:true})
+addEventListener('resize',progress)
+progress()
+</script>
+</body>
+</html>

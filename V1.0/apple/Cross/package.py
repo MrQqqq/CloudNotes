@@ -37,8 +37,8 @@ def source_files():
     yield from files(ROOT, [
         "package.json", "package-lock.json", "tsconfig.json", "vite.config.ts", "index.html", "service-worker.js",
         "src/*.ts", "src/*.tsx", "src/*.css", "shared/*.mjs", "public/*.svg", "public/*.png",
-        "public/*.webmanifest", "server/*.mjs", "scripts/apple.mjs", "scripts/shell.mjs",
-        "tests/fixture.mjs", "tests/apple.test.mjs",
+        "public/*.webmanifest", "server/*.mjs", "scripts/apple.mjs", "scripts/shell.mjs", "scripts/icons.mjs",
+        "tests/fixture.mjs", "tests/apple.test.mjs", "tests/calendar.test.mjs",
     ])
     yield from files(APPLE, [
         ".gitignore", ".gitattributes", "README.md", "build.command", "install-simulator.command",

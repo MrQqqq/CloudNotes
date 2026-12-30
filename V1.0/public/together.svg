@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 220">
+<defs>
+ <linearGradient id="blue" x2=".76" y2="1"><stop stop-color="#56d6c5"/><stop offset="1" stop-color="#08718a"/></linearGradient>
+ <linearGradient id="sheet" x2=".24" y2="1"><stop stop-color="white"/><stop offset="1" stop-color="#e9f5fd"/></linearGradient>
+</defs>
+<ellipse fill="#246878" opacity=".12" cx="165" cy="202" rx="120" ry="10"/>
+<path d="M38 92C0 -15 163 -3 220 40S350 99 295 165 85 232 38 92" fill="#76cfc7" opacity=".25"/>
+<rect x="76" y="33" width="154" height="157" rx="17" fill="url(#blue)" transform="rotate(-11 153 111)"/>
+<g transform="rotate(6 167 110)">
+ <rect x="103" y="25" width="144" height="163" rx="15" fill="#6593a8"/>
+ <rect x="103" y="21" width="144" height="163" rx="15" fill="url(#sheet)"/>
+ <rect x="121" y="41" width="56" height="11" rx="4" fill="#29617d"/>
+ <path stroke="#b6d5e2" stroke-width="6" stroke-linecap="round" d="M124 68H204M124 81H224M124 94H192M149 121H207M149 148H195"/>
+ <rect x="120" y="111" width="19" height="19" rx="6" fill="#14af9d"/><path stroke="white" stroke-width="3" d="m124 120 4 4 7 -8" stroke-linecap="round" fill="none"/>
+ <rect x="121" y="139" width="17" height="17" rx="5" stroke="#9dbfcf" stroke-width="2" fill="none"/>
+</g>
+<path d="M47 40H96Q108 40 108 54V79Q108 91 97 91H92V105L76 91H46Q32 91 32 77V53Q32 40 47 40Z" fill="#ffac52"/>
+<path d="M50 59H89M50 72H73" stroke="#fffcf0" stroke-width="5" stroke-linecap="round"/>
+<circle cx="249" cy="63" r="33" fill="#f7fffe"/><circle cx="249" cy="63" r="28" fill="url(#blue)"/>
+<path stroke="white" d="M235 63 244 72 264 52" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<g transform="rotate(39 256 143)">
+ <rect x="245" y="84" width="23" height="93" rx="6" fill="#ee8441"/>
+ <path fill="#ffba59" d="M245 100H268V177H245Z"/><path fill="#ffd280" d="M245 100H254V177H245Z"/>
+ <path fill="#36536c" d="M245 96H268V105H245Z M245 177 256.5 201 268 177Z"/><path fill="#fff4cf" d="M245 177H268L260 193H253Z"/>
+</g>
+<path d="M283 9Q284 22 296 23Q284 24 283 37Q281 24 270 23Q282 21 283 9Z" fill="#ffae45"/>
+<circle cx="44" cy="146" r="6" fill="#17b4ae"/><circle cx="285" cy="171" r="5" fill="#ffad4a"/>
+</svg>

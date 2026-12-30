@@ -15,6 +15,14 @@ export function tapDirection(x: number, width: number) {
   return x > width * 0.64 ? 1 : 0
 }
 
+// A short tap in the middle always toggles the tools, including in continuous scroll.
+export function tapAction(x: number, width: number, mode: TurnMode, alsoTap: boolean) {
+  if (width <= 0 || x < 0 || x > width) return null
+  const side = tapDirection(x, width)
+  if (!side) return 'tools'
+  return mode === 'tap' || (mode !== 'scroll' && alsoTap) ? side : null
+}
+
 // Return a distance along the active axis only after the gesture has a clear direction.
 export function dragDistance(mode: TurnMode, dx: number, dy: number) {
   if (mode === 'tap' || mode === 'scroll') return 0
@@ -54,7 +62,8 @@ export function firstAtOrAfter(length: number, atOrAfter: (offset: number) => bo
 
 // Use positions in the actual rendered text. Font changes, highlights, and column
 // breaks do not change these offsets. Index once per chapter, not on each gesture.
-export function indexText(article: HTMLElement) {
+// Saved anchors in older books include the chapter heading, now outside the article.
+export function indexText(article: HTMLElement, headingLength = 0) {
   const nodes: { text: Text; start: number; end: number }[] = []
   let total = 0
   const walk = document.createTreeWalker(article, NodeFilter.SHOW_TEXT)
@@ -64,7 +73,7 @@ export function indexText(article: HTMLElement) {
     total += node.length
   }
   const range = document.createRange()
-  function rectAt(offset: number) {
+  function bodyRect(offset: number) {
     const at = Math.min(total - 1, Math.max(0, offset))
     const node = nodes[firstAtOrAfter(nodes.length, (i) => nodes[i].end > at)]
     if (!node) return article.getBoundingClientRect()
@@ -76,12 +85,14 @@ export function indexText(article: HTMLElement) {
     const bounds = pane.getBoundingClientRect()
     const left = article.parentElement!.getBoundingClientRect().left
     const offset = firstAtOrAfter(total, (i) => {
-      const r = rectAt(i)
+      const r = bodyRect(i)
       return paged ? r.left + r.width / 2 >= left - 0.5 : r.top >= bounds.top - 1
     })
-    return Math.min(offset, Math.max(0, total - 1))
+    const position = Math.min(offset, Math.max(0, total - 1))
+    return position === 0 ? 0 : headingLength + position
   }
-  function excerpt(offset: number) {
+  function excerpt(anchor: number) {
+    const offset = Math.max(0, anchor - headingLength)
     let result = ''
     for (
       let i = firstAtOrAfter(nodes.length, (j) => nodes[j].end > offset);
@@ -95,7 +106,7 @@ export function indexText(article: HTMLElement) {
     }
     return [...result.trim()].slice(0, 45).join('')
   }
-  return { rectAt, firstVisible, excerpt }
+  return { rectAt: (anchor: number) => bodyRect(anchor - headingLength), firstVisible, excerpt }
 }
 
 export function columnOf(article: HTMLElement, rect: DOMRect, pages: number) {

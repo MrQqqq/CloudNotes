@@ -18,7 +18,6 @@ import {
   Files,
   Archive,
   PanelLeft,
-  FileText,
   FilePlus2,
   PenLine,
   ListChecks,
@@ -64,7 +63,9 @@ import { type EditTask, type ViewDoc, Modal, Empty, SyncStatus, DocRow, Toast, e
 import { backup, chooseFile, imageFile, addPicture } from './files'
 import { Auth, Settings as Account, Merge } from './account'
 import { Writer, DeleteDialog, Organize } from './editor'
-import { Planner, Reminders, TaskDialog, type TaskEditor, pairs, onDay, overdue } from './plans'
+import { Planner, Reminders, TaskDialog, type TaskEditor, pairs } from './plans'
+import { QuickAlarm } from './DateControls'
+import { taskInView, teamTaskInView, reminderTime } from './calendar'
 import { PublicPage } from './share'
 import './style.css'
 import { native, platform } from './native'
@@ -74,7 +75,9 @@ import { Assigned, TeamHub, CreateRoom } from './teamHub'
 import { useTeam, type Location as TeamLocation } from './teamClient'
 import { TeamRoom } from './teamRoom'
 import './collaboration.css'
+import './planner.css'
 import { Books } from './books'
+import './surfaces.css'
 
 const modifier = platform === 'macOS' || platform === 'iPadOS' || platform === 'iOS' ? '⌘' : 'Ctrl'
 
@@ -151,7 +154,9 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
   async function submit() {
     if (!text.trim() || loading) return
     if (isTask && !validTask()) return
-    if (time && new Date(time).getTime() <= Date.now()) {
+    try {
+      reminderTime(time)
+    } catch {
       P('alarm')
       return
     }
@@ -189,7 +194,7 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
   return (
     <div className={'capture surface ' + (large ? 'large-capture' : '')}>
       <div className="between capture-tabs">
-        <div className="row">
+        <div className="row" role="group" aria-label="记录类型">
           {options.map(([value, label, Icon]) => (
             <button
               key={value}
@@ -206,16 +211,24 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
             </button>
           ))}
         </div>
-        <button
-          className="icon"
-          aria-label={large ? '收起输入框' : '展开输入框'}
-          onClick={() => {
-            expand(!large)
-            input.current?.focus()
-          }}
-        >
-          {large ? <Minimize2 /> : <Maximize2 />}
-        </button>
+        <div className="row tight">
+          {text.length > 0 && (
+            <small className={'draft-count' + (isTask && text.trim().length > 600 ? ' warning' : '')}>
+              {isTask ? text.trim().length + ' / 600' : text.length + ' 字'}
+            </small>
+          )}
+          <button
+            className="icon"
+            aria-expanded={large}
+            aria-label={large ? '收起输入框' : '展开输入框'}
+            onClick={() => {
+              expand(!large)
+              input.current?.focus()
+            }}
+          >
+            {large ? <Minimize2 /> : <Maximize2 />}
+          </button>
+        </div>
       </div>
       <textarea
         ref={input}
@@ -255,6 +268,7 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
           {Object.entries(assets).map(([name, src]) => (
             <button
               key={name}
+              aria-label="移除图片"
               onClick={() => {
                 const newer = { ...assets }
                 delete newer[name]
@@ -291,18 +305,14 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
             </>
           )}
           <button
-            className={'icon ' + (time ? 'active' : '')}
-            aria-label="设置提醒"
-            title="设置提醒"
+            className={time ? 'alarm-badge' : 'icon'}
+            aria-label={time ? '修改提醒 ' + time.replace('T', ' ') : '设置提醒'}
+            title={time ? time.replace('T', ' ') : '设置提醒'}
             onClick={() => P('alarm')}
           >
             <Bell />
+            {time && <span>{time.slice(5).replace('T', ' ')}</span>}
           </button>
-          {time && (
-            <button className="badge" onClick={() => P('alarm')}>
-              {time.slice(5).replace('T', ' ')}
-            </button>
-          )}
         </div>
         <div className="row">
           <small className="hot">{isTask ? 'Enter' : modifier + ' + Enter'}</small>
@@ -316,7 +326,8 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
           <div className="stack">
             <input
               type="url"
-              autoFocus
+              data-initial-focus
+              aria-label="链接地址"
               placeholder="https://"
               value={url}
               onChange={(e) => U(e.target.value)}
@@ -340,40 +351,15 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
         </Modal>
       )}
       {popup === 'alarm' && (
-        <Modal title={isTask ? '待办提醒' : '备忘提醒'} onClose={() => P('')}>
-          <div className="stack">
-            <label>
-              提醒时间
-              <input type="datetime-local" defaultValue={time} id="quick-alarm" min={iso() + 'T00:00'} />
-            </label>
-            <small>将在当天加入计划。默认在应用打开时提醒。</small>
-            <div className="action-row">
-              <button
-                className="soft"
-                onClick={() => {
-                  saveDraft(text, assets, '')
-                  P('')
-                }}
-              >
-                不提醒
-              </button>
-              <button
-                className="primary"
-                onClick={() => {
-                  const v = (document.getElementById('quick-alarm') as HTMLInputElement).value
-                  if (!v || new Date(v).getTime() <= Date.now()) {
-                    alert('请选择未来的时间')
-                    return
-                  }
-                  saveDraft(text, assets, v)
-                  P('')
-                }}
-              >
-                确定
-              </button>
-            </div>
-          </div>
-        </Modal>
+        <QuickAlarm
+          title={isTask ? '待办提醒' : '备忘提醒'}
+          value={time}
+          close={() => P('')}
+          save={(v) => {
+            saveDraft(text, assets, v)
+            P('')
+          }}
+        />
       )}
     </div>
   )
@@ -417,11 +403,11 @@ function Workspace() {
     [folderName, N] = useState('')
   const [writer, W] = useState<{ draft: Item; focus?: string } | null>(null),
     [menu, M] = useState(''),
-    [compact, collapse] = useState(false)
+    [compact, collapse] = useState(() => localStorage.getItem('cn-sidebar') === 'collapsed')
   const [day, dateUpdate] = useState(iso())
   const [planDay, changePlanDay] = useState(iso())
   const [homeDay, changeHomeDay] = useState(iso())
-  const [planView, changePlanView] = useState('当天')
+  const [planView, changePlanView] = useState('月历')
   useEffect(() => {
     changePlanDay(day)
     changeHomeDay(day)
@@ -433,7 +419,9 @@ function Workspace() {
     folders = all.filter((d) => d.kind === 'folder' && !d.deleted)
   const recent = docs.filter((e) => !e.item.archived && !e.item.deleted)
   const tags = [...new Set(recent.flatMap((e) => e.item.tags))]
-  const planCount = pairs(all).filter(({ t }) => !t.done && (overdue(t) || onDay(t, day))).length
+  const planCount =
+    pairs(all).filter(({ t }) => !t.done && taskInView(t, '当天', day, day)).length +
+    team.mine.filter((w) => w.status !== 'done' && teamTaskInView(w, '当天', day, day)).length
   const show = writer ? s.entries[writer.draft.id]?.item || writer.draft : undefined
   const menuDoc = menu ? s.entries[menu]?.item : null
   useEffect(() => {
@@ -443,6 +431,12 @@ function Workspace() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (room) return
+      if ((e.metaKey || e.ctrlKey) && document.querySelector('dialog[open]')) {
+        if (e.key === 's' || e.key === 'k') e.preventDefault()
+        if (e.key === 's')
+          document.querySelector<HTMLFormElement>('dialog.plan-dialog[open] form')?.requestSubmit()
+        return
+      }
       if (e.ctrlKey || e.metaKey) {
         if (e.key === 'k') {
           e.preventDefault()
@@ -503,6 +497,28 @@ function Workspace() {
     window.scrollTo(0, 0)
   }
   const edit: EditTask = (item, t, fresh = false, proposedBody) => setGoal({ item, t, fresh, proposedBody })
+  const editPlan: EditTask = (item, t, fresh = false) =>
+    setGoal({
+      item,
+      t,
+      fresh,
+      onSaved: (saved) => {
+        const target = saved.date || saved.due
+        if (view === '今天') {
+          if (target) changeHomeDay(target)
+          else {
+            changePlanView('未安排')
+            nav('计划')
+          }
+        } else if (view === '计划') {
+          if (!target) changePlanView('未安排')
+          else if (!taskInView(saved, planView, planDay, day)) {
+            changePlanDay(target)
+            if (!['月历', '当天', '本周'].includes(planView)) changePlanView('月历')
+          }
+        }
+      },
+    })
   function newDoc(data: Partial<Item> = {}) {
     const draft = blank('doc', { folder: folders.find((f) => f.id === filter)?.id || '', ...data })
     if (draft.body || draft.title) void put(draft)
@@ -582,7 +598,17 @@ function Workspace() {
   const moreTemplates = () => D('gallery')
   const today = (
     <div className="home">
-      <Welcome day={day} design={design} customize={() => D('design')} />
+      <Welcome
+        day={day}
+        design={design}
+        customize={() => D('design')}
+        count={planCount}
+        agenda={() => {
+          changePlanDay(day)
+          changePlanView('月历')
+          nav('计划')
+        }}
+      />
       <div className="home-grid">
         <div className="main-block">
           <Capture open={open} add={setGoal} />
@@ -627,7 +653,7 @@ function Workspace() {
         <div className="day-block">
           <Planner
             key={day}
-            {...{ items: all, open, edit }}
+            {...{ items: all, open, edit: editPlan }}
             small
             date={homeDay}
             changeDate={changeHomeDay}
@@ -647,112 +673,140 @@ function Workspace() {
     </div>
   )
   const navButtons = (phone = false) =>
-    menus.map(([name, Icon]) => (
-      <button
-        className={
-          (view === name && !writer && (phone || name !== '文档' || filter === '全部文档')) ||
-          (name === '文档' && writer)
-            ? 'nav-active'
-            : ''
-        }
-        key={name}
-        onClick={() => nav(name)}
-      >
-        <Icon />
-        <span>{name}</span>
-        {name === '协作' && !!team.invitations.length && (
-          <em className="invitation-count">{team.invitations.length}</em>
-        )}
-        {name === '计划' && planCount > 0 && !phone && <em>{planCount}</em>}
-      </button>
-    ))
+    menus.map(([name, Icon]) => {
+      const active =
+        (view === name && !writer && (phone || name !== '文档' || filter === '全部文档')) ||
+        (name === '文档' && writer)
+
+      return (
+        <button
+          className={active ? 'nav-active' : ''}
+          aria-current={active ? 'page' : undefined}
+          title={!phone && compact ? name : undefined}
+          aria-label={!phone && compact ? name : undefined}
+          key={name}
+          onClick={() => {
+            if (view === '今天' && name === '计划' && homeDay !== day) {
+              changePlanDay(homeDay)
+              changePlanView('月历')
+            }
+            nav(name)
+          }}
+        >
+          <Icon />
+          <span>{name}</span>
+          {name === '协作' && !!team.invitations.length && (
+            <em className="invitation-count">{team.invitations.length}</em>
+          )}
+          {name === '计划' && planCount > 0 && !phone && <em>{planCount}</em>}
+        </button>
+      )
+    })
   const newFolder = () => {
     N('')
     D('folder')
   }
   if (!s.ready)
     return (
-      <div className="splash">
-        <img src="/logo.svg" />
-        正在打开 CloudNotes…
+      <div className="splash" role="status">
+        <img src="/logo.svg" width="64" height="64" alt="" />
+        <strong>CloudNotes</strong>
+        <small>正在打开工作空间…</small>
       </div>
     )
   if (room && s.account)
     return <TeamRoom key={room.id} where={room} account={s.account.id} exit={closeRoom} />
   return (
     <div className={'app ' + (compact ? 'collapsed ' : '') + (writer ? 'in-editor' : '')}>
-      <aside className="side">
-        <button className="brand" onClick={() => nav('今天')}>
+      <aside className="side" id="sidebar">
+        <button className="brand" aria-label="CloudNotes" title="CloudNotes" onClick={() => nav('今天')}>
           <img src="/logo.svg" alt="" />
-          CloudNotes
+          <span>
+            Cloud<span className="brand-tail">Notes</span>
+          </span>
         </button>
         <button className="side-search" onClick={() => D('search')}>
           <Search />
           搜索<kbd>{modifier} K</kbd>
         </button>
-        <nav>
-          {navButtons()}
-          <button onClick={moreTemplates}>
-            <LayoutGrid />
-            模板中心
-          </button>
-        </nav>
-        <div className="side-line" />
-        <div className="side-quick">
-          {filters.slice(1, 4).map(([name, Icon]) => (
-            <button
-              key={name}
-              onClick={() => nav('文档', name)}
-              className={!writer && filter === name && view === '文档' ? 'nav-active' : ''}
-            >
-              <Icon />
-              {name}
-              {name === '收件箱' && <em>{recent.filter((e) => e.item.kind === 'memo').length}</em>}
+        <div className="side-scroll">
+          <nav aria-label="主导航">
+            {navButtons()}
+            <button onClick={moreTemplates} title="模板中心" aria-label="模板中心">
+              <LayoutGrid />
+              <span>模板中心</span>
             </button>
-          ))}
-        </div>
-        <div className="side-title">
-          <span>文件夹</span>
-          <button onClick={newFolder} aria-label="新建文件夹">
-            <Plus />
-          </button>
-        </div>
-        <div className="side-folders">
-          {folders.map((d) => (
-            <button
-              key={d.id}
-              onClick={() => nav('文档', d.id)}
-              className={filter === d.id ? 'nav-active' : ''}
-            >
-              <Folder />
-              <span>{d.title}</span>
+          </nav>
+          <div className="side-line" />
+          <div className="side-quick">
+            {filters.slice(1, 4).map(([name, Icon]) => (
+              <button
+                key={name}
+                onClick={() => nav('文档', name)}
+                aria-current={!writer && filter === name && view === '文档' ? 'page' : undefined}
+              >
+                <Icon />
+                {name}
+                {name === '收件箱' && <em>{recent.filter((e) => e.item.kind === 'memo').length}</em>}
+              </button>
+            ))}
+          </div>
+          <div className="side-title">
+            <span>文件夹</span>
+            <button onClick={newFolder} aria-label="新建文件夹">
+              <Plus />
             </button>
-          ))}
-          {!folders.length && (
-            <button onClick={newFolder} className="new-folder">
-              <FolderPlus />
-              新建文件夹
-            </button>
+          </div>
+          <div className="side-folders">
+            {folders.map((d) => (
+              <button
+                key={d.id}
+                onClick={() => nav('文档', d.id)}
+                aria-current={!writer && filter === d.id && view === '文档' ? 'page' : undefined}
+              >
+                <Folder />
+                <span>{d.title}</span>
+              </button>
+            ))}
+            {!folders.length && (
+              <button onClick={newFolder} className="new-folder">
+                <FolderPlus />
+                新建文件夹
+              </button>
+            )}
+          </div>
+          {tags.length > 0 && (
+            <>
+              <div className="side-title">常用标签</div>
+              <div className="rail-tags">
+                {tags.slice(0, 6).map((tag) => (
+                  <button
+                    className="tag"
+                    aria-pressed={!writer && view === '文档' && filter === '#' + tag}
+                    key={tag}
+                    onClick={() => nav('文档', '#' + tag)}
+                  >
+                    # {tag}
+                  </button>
+                ))}
+              </div>
+            </>
           )}
         </div>
-        {tags.length > 0 && (
-          <>
-            <div className="side-title">常用标签</div>
-            <div className="rail-tags">
-              {tags.slice(0, 6).map((tag) => (
-                <button className="tag" key={tag} onClick={() => nav('文档', '#' + tag)}>
-                  # {tag}
-                </button>
-              ))}
-            </div>
-          </>
-        )}
         <div className="bottom-side">
-          <button onClick={() => nav('文档', '回收站')}>
+          <button
+            aria-current={!writer && view === '文档' && filter === '回收站' ? 'page' : undefined}
+            onClick={() => nav('文档', '回收站')}
+          >
             <Trash2 />
             回收站
           </button>
-          <button className="profile" onClick={() => D(s.account ? 'settings' : 'login')}>
+          <button
+            className="profile"
+            title={s.account?.email || '登录 / 注册'}
+            aria-label={s.account?.email || '登录 / 注册'}
+            onClick={() => D(s.account ? 'settings' : 'login')}
+          >
             <div className="avatar">{s.account ? s.account.email.charAt(0).toUpperCase() : <Cloud />}</div>
             <div className="grow">
               <b>{s.account?.email || '登录 / 注册'}</b>
@@ -787,7 +841,17 @@ function Workspace() {
           <>
             <header className="topbar">
               <div className="row">
-                <button className="icon desktop" aria-label="切换侧栏" onClick={() => collapse(!compact)}>
+                <button
+                  className="icon desktop"
+                  aria-label="切换侧栏"
+                  aria-expanded={!compact}
+                  aria-controls="sidebar"
+                  title={compact ? '展开侧栏' : '收起侧栏'}
+                  onClick={() => {
+                    localStorage.setItem('cn-sidebar', compact ? 'expanded' : 'collapsed')
+                    collapse(!compact)
+                  }}
+                >
                   <PanelLeft />
                 </button>
                 <button className="brand phone" onClick={() => nav('今天')}>
@@ -810,20 +874,21 @@ function Workspace() {
                 >
                   <Palette />
                 </button>
-                <button className="icon phone" onClick={() => D('search')} aria-label="搜索">
+                <button
+                  className={compact ? 'icon' : 'icon phone'}
+                  onClick={() => D('search')}
+                  aria-label="搜索"
+                  title={'搜索 · ' + modifier + ' K'}
+                >
                   <Search />
                 </button>
                 <button className="icon" aria-label="账户与设置" onClick={() => D('settings')}>
                   <Settings />
                 </button>
-                {view !== '电子书' && (
-                  <button
-                    className="primary new-top"
-                    onClick={() => D(view === '协作' ? (s.account ? 'team-new' : 'login') : 'new')}
-                    aria-label={view === '协作' ? '新建协作' : '新建文档'}
-                  >
+                {(view === '今天' || view === '文档') && (
+                  <button className="primary new-top" onClick={() => D('new')} aria-label="新建文档">
                     <Plus />
-                    <span>{view === '协作' ? '新建协作' : '新建文档'}</span>
+                    <span>新建文档</span>
                     <ChevronDown className="desktop" />
                   </button>
                 )}
@@ -847,7 +912,7 @@ function Workspace() {
                   team={team}
                   openRoom={openRoom}
                   key={day}
-                  {...{ items: all, open, edit }}
+                  {...{ items: all, open, edit: editPlan }}
                   date={planDay}
                   changeDate={changePlanDay}
                   filter={planView}
@@ -856,7 +921,10 @@ function Workspace() {
               ) : (
                 <div className="library">
                   <div className="page-title row between">
-                    <h1>文档库</h1>
+                    <h1>
+                      <NotebookText />
+                      文档库
+                    </h1>
                     <div className="row">
                       <button className="soft" onClick={importMd}>
                         <Upload />
@@ -877,7 +945,14 @@ function Workspace() {
                         onChange={(e) => Q(e.target.value)}
                       />
                       {query && (
-                        <button className="icon" aria-label="清除搜索" onClick={() => Q('')}>
+                        <button
+                          className="icon"
+                          aria-label="清除搜索"
+                          onClick={(e) => {
+                            e.currentTarget.parentElement?.querySelector('input')?.focus()
+                            Q('')
+                          }}
+                        >
                           <X />
                         </button>
                       )}
@@ -962,7 +1037,8 @@ function Workspace() {
                   )}
                   <div className="section-title">
                     <h3>
-                      {nameOfFilter} · {visible.length + tasksInBin.length}
+                      {nameOfFilter}{' '}
+                      <span className="result-count">{visible.length + tasksInBin.length}</span>
                     </h3>
                     <div className="row tight">
                       {filter !== '收件箱' && (
@@ -1042,7 +1118,9 @@ function Workspace() {
                 </div>
               )}
             </main>
-            <nav className="mobile-nav">{navButtons(true)}</nav>
+            <nav className="mobile-nav" aria-label="主导航">
+              {navButtons(true)}
+            </nav>
           </>
         )}
       </div>
@@ -1052,30 +1130,32 @@ function Workspace() {
       {dialog === 'design' && <DesignPanel design={design} close={() => D('')} />}
       {dialog === 'gallery' && <Gallery add={newDoc} close={() => D('')} />}
       {dialog === 'login' && <Auth close={() => D('')} />}
-      {dialog === 'settings' && <Account close={() => D('')} login={login} />}
+      {dialog === 'settings' && <Account close={() => D('')} login={login} design={() => D('design')} />}
       {s.offer && <Merge />}
       {dialog === 'new' && (
-        <Modal title="新建文档" onClose={() => D('')}>
-          <button className="list-action" onClick={() => newDoc()}>
-            <FilePlus2 />
-            普通文档
-            <ChevronRight />
-          </button>
-          <button className="list-action" onClick={() => newDoc({ mode: 'md' })}>
-            <FileText />
-            Markdown 文档
-            <ChevronRight />
-          </button>
-          <button className="list-action" onClick={() => newDoc({ kind: 'memo', folder: '' })}>
-            <StickyNote />
-            备忘录
-            <ChevronRight />
-          </button>
-          <button className="list-action" onClick={() => D(s.account ? 'team-new' : 'login')}>
-            <Users />
-            协作文档
-            <ChevronRight />
-          </button>
+        <Modal title="新建文档" onClose={() => D('')} className="new-document">
+          <div className="format-grid">
+            <button onClick={() => newDoc()}>
+              <FilePlus2 />
+              <b>普通文档</b>
+              <small>排版、图片和表格</small>
+            </button>
+            <button onClick={() => newDoc({ mode: 'md' })}>
+              <FileCode2 />
+              <b>Markdown 文档</b>
+              <small>源码与实时预览</small>
+            </button>
+            <button onClick={() => newDoc({ kind: 'memo', folder: '' })}>
+              <StickyNote />
+              <b>备忘录</b>
+              <small>快速记入收件箱</small>
+            </button>
+            <button onClick={() => D(s.account ? 'team-new' : 'login')}>
+              <Users />
+              <b>协作文档</b>
+              <small>与成员共同编辑</small>
+            </button>
+          </div>
           <button className="list-action" onClick={moreTemplates}>
             <LayoutGrid />
             从模板创建
@@ -1094,7 +1174,8 @@ function Workspace() {
         <Modal title={dialog === 'folder' ? '新建文件夹' : '管理文件夹'} onClose={() => D('')}>
           <div className="stack">
             <input
-              autoFocus
+              data-initial-focus
+              aria-label="文件夹名称"
               placeholder="输入文件夹名称"
               value={folderName}
               maxLength={40}
@@ -1249,11 +1330,11 @@ function GlobalSearch({
         .includes(query.trim().toLowerCase()),
   )
   return (
-    <Modal title="搜索" onClose={close} wide>
+    <Modal title="搜索" onClose={close} wide className="global-search">
       <div className="search-input">
         <Search />
         <input
-          autoFocus
+          data-initial-focus
           aria-label="搜索文档和计划"
           placeholder="搜索文档、正文、标签或待办…"
           value={query}
@@ -1278,7 +1359,7 @@ function GlobalSearch({
             >
               {t.done ? <CheckCircle2 /> : <ListChecks />}
               <span className="grow">{t.text}</span>
-              <small>{t.date || '未安排'}</small>
+              <small>{t.date || t.due || '未安排'}</small>
             </button>
           ))}
           {matches.length > taskLimit && (
@@ -1299,7 +1380,12 @@ function GlobalSearch({
           <ChevronRight />
         </button>
       )}
-      {!found.length && !(query.trim() && matches.length) && <Empty title="没有找到相关内容" />}
+      {!found.length && !(query.trim() && matches.length) && (
+        <Empty
+          title={query.trim() ? '没有找到相关内容' : '还没有最近编辑的文档'}
+          hint={query.trim() ? '试试其他标题、标签或关键词' : '输入关键词也可以搜索计划'}
+        />
+      )}
     </Modal>
   )
 }
@@ -1312,20 +1398,27 @@ function App() {
     </>
   )
 }
-const root = createRoot(document.getElementById('root')!)
+// Keep the same root and sync timer when Vite hot-reloads this entry module.
+const existingRoot = import.meta.hot?.data.root as ReturnType<typeof createRoot> | undefined
+const root = existingRoot ?? createRoot(document.getElementById('root')!)
+if (import.meta.hot) import.meta.hot.data.root = root
 const match = location.pathname.match(/^\/s\/([\w-]+)$/)
 if (match) root.render(<PublicPage token={match[1]} />)
 else {
   root.render(<App />)
-  boot().catch((e) =>
-    root.render(
-      <main className="published">
-        <h1>暂时无法使用本机存储</h1>
-        <p>{native ? '请检查设备存储空间并重新打开应用。' : '请在允许网站保存数据的普通浏览器窗口中打开。'}{e.message}</p>
-        <button onClick={() => location.reload()}>重试</button>
-      </main>,
-    ),
-  )
+  if (!existingRoot)
+    boot().catch((e) =>
+      root.render(
+        <main className="published">
+          <h1>暂时无法使用本机存储</h1>
+          <p>
+            {native ? '请检查设备存储空间并重新打开应用。' : '请在允许网站保存数据的普通浏览器窗口中打开。'}
+            {e.message}
+          </p>
+          <button onClick={() => location.reload()}>重试</button>
+        </main>,
+      ),
+    )
 }
 if (!native && 'serviceWorker' in navigator && import.meta.env.PROD)
   navigator.serviceWorker.register('/sw.js').catch(() => notify('离线启动不可用，请检查连接'))

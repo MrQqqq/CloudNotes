@@ -5,6 +5,8 @@ import {
   turnModes,
   turnEffects,
   tapDirection,
+  tapAction,
+  indexText,
   dragDistance,
   swipeDirection,
   pageAtRatio,
@@ -20,6 +22,63 @@ test('点击翻页保留中间阅读区域，边缘与正文外点击互不混�
   )
   assert.equal(tapDirection(0, 0), 0)
 })
+test('四种阅读模式下轻点中央开关工具栏，边缘遵守点按偏好', () => {
+  for (const mode of turnModes) {
+    for (const alsoTap of [false, true]) {
+      const tap = (x) => tapAction(x, 400, mode, alsoTap)
+      const turns = mode === 'tap' || (mode !== 'scroll' && alsoTap)
+      assert.equal(tap(200), 'tools')
+      assert.equal(tap(144), 'tools')
+      assert.equal(tap(256), 'tools')
+      assert.equal(tap(143), turns ? -1 : null)
+      assert.equal(tap(257), turns ? 1 : null)
+      assert.equal(tap(-2), null)
+      assert.equal(tap(450), null)
+      assert.equal(tapAction(0, 0, mode, alsoTap), null)
+    }
+  }
+})
+
+test('章节移到页边后，旧书签和新进度仍指向同一段正文', (t) => {
+  const heading = '第九章　遥远的灯塔'
+  const paragraph = { closest: () => null }
+  const nodes = ['岸边的一座灯塔，', '天色已晚，潮水退去。'].map((data) => ({
+    data,
+    length: data.length,
+    parentElement: paragraph,
+  }))
+  const index = nodes[0].length + 2
+  let offset = 0
+  const bounds = { getBoundingClientRect: () => ({ left: index, top: index * 10 }) }
+  globalThis.NodeFilter = { SHOW_TEXT: 4 }
+  globalThis.document = {
+    createTreeWalker: () => {
+      let i = 0
+      return { nextNode: () => nodes[i++] }
+    },
+    createRange: () => ({
+      setStart: (node, start) => {
+        offset = (node === nodes[0] ? 0 : nodes[0].length) + start
+      },
+      setEnd() {},
+      getBoundingClientRect: () => ({ left: offset, width: 0.5, top: offset * 10 }),
+    }),
+  }
+  t.after(() => {
+    delete globalThis.document
+    delete globalThis.NodeFilter
+  })
+  const text = indexText({ parentElement: bounds }, heading.length)
+  const anchor = index + heading.length
+  assert.equal(text.firstVisible(bounds, true), anchor)
+  assert.equal(text.firstVisible(bounds, false), anchor)
+  assert.equal(text.rectAt(anchor).left, index)
+  assert.equal(text.excerpt(anchor), '已晚，潮水退去。')
+  assert.equal(text.rectAt(0).left, 0)
+  assert.ok(text.excerpt(0).startsWith('岸边'))
+  assert.equal(text.firstVisible({ getBoundingClientRect: () => ({ top: 0 }) }, false), 0)
+})
+
 test('左右、上下手势分别判定方向，忽略斜滑、短抖动和关闭滑动后的输入', () => {
   const turn = (mode, x, y, time = 350) =>
     swipeDirection(dragDistance(mode, x, y), mode === 'vertical' ? 740 : 360, time)

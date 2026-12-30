@@ -1,0 +1,757 @@
+/* Calendar navigation shared by the dashboard, planner and date fields. */
+.home-calendar-head h3,
+.calendar-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.home-calendar-head h3 {
+  font-size: 15px;
+}
+.home-calendar-head h3 svg,
+.calendar-toggle {
+  color: var(--accent);
+}
+.calendar-toggle {
+  padding: 7px 9px;
+  font-size: 13px;
+  background: var(--soft);
+  border-radius: 9px;
+}
+.calendar-toggle svg {
+  width: 15px;
+}
+.mini .plan-heading {
+  margin-top: 12px;
+}
+.mini .plan-heading h3 {
+  font-size: 14px;
+  color: var(--sub);
+}
+.mini .dates {
+  margin-top: 6px;
+}
+.home-grid .mini .month-grid {
+  margin-top: 10px;
+  gap: 2px;
+}
+.mini .month-grid button {
+  height: 38px;
+  border-radius: 8px;
+}
+.mini .month-grid button b {
+  font-size: 14px;
+}
+.mini .month-grid i {
+  width: 5px;
+  height: 5px;
+  padding: 0;
+  font-size: 0;
+  background: currentColor;
+  position: absolute;
+  bottom: 3px;
+}
+.mini .month-grid [aria-pressed='true'] i {
+  color: white;
+}
+.month-nav {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+}
+.month-nav select {
+  flex-shrink: 0;
+  padding: 6px 4px;
+  color: var(--ink);
+  border: 1px solid transparent;
+  height: 38px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 8px;
+}
+.month-nav select:hover {
+  background: var(--well);
+}
+.month-nav select + select {
+  margin-right: auto;
+}
+.month-nav .icon,
+.full-plan .month-nav .icon {
+  height: 36px;
+  width: 36px;
+  color: var(--sub);
+}
+.month-heading .soft {
+  padding: 8px 12px;
+}
+.mini .month-nav select {
+  font-size: 14px;
+}
+.full-plan .month-grid button {
+  font-family: system-ui, sans-serif;
+}
+.full-plan .month-grid button b {
+  font-size: 16px;
+}
+.full-plan .month-grid:has(i) button {
+  padding-bottom: 15px;
+}
+.full-plan .month-grid:has(i) button i {
+  position: absolute;
+  bottom: 3px;
+  max-width: 100%;
+}
+.planner .month-grid .today:not([aria-pressed='true']),
+.calendar-picker .month-grid .today:not([aria-pressed='true']) {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.full-plan > .tabs {
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 0;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  gap: 3px;
+  background: var(--well);
+}
+.full-plan > .tabs button {
+  font-weight: 550;
+  padding-inline: clamp(10px, 1.35vw, 20px);
+  min-height: 38px;
+  border-radius: 8px;
+}
+.full-plan > .tabs button svg {
+  width: 17px;
+  height: 17px;
+}
+.full-plan > .tabs button[aria-pressed='true'] {
+  background: var(--paper);
+  box-shadow: 0 1px 5px #172c4b20;
+  font-weight: 650;
+}
+.full-plan > .tabs button:focus-visible,
+.library .tabs button:focus-visible,
+.books-page .tabs button:focus-visible {
+  outline-offset: -2px;
+}
+.planner .month-grid small {
+  font-size: 13px;
+  font-weight: 550;
+}
+.month-grid small:nth-child(6),
+.month-grid small:nth-child(7) {
+  color: var(--accent);
+}
+.month-grid .muted-day:not([aria-pressed='true']) b {
+  font-weight: 400;
+  font-size: 14px;
+}
+.full-plan .month-grid button {
+  height: clamp(46px, 4vw, 56px);
+}
+.full-plan .month-grid i {
+  background: var(--soft);
+  color: var(--accent);
+  font: 650 11px/16px system-ui;
+  padding-inline: 3px;
+  min-width: 18px;
+  border-radius: 6px;
+}
+.full-plan .month-grid [aria-pressed='true'] i {
+  background: var(--paper);
+  color: var(--accent);
+}
+.month-overview {
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  color: var(--sub);
+  gap: 6px;
+  font-variant-numeric: tabular-nums;
+}
+.month-overview strong {
+  font-size: 15px;
+  color: var(--ink);
+}
+.month-done {
+  margin-left: auto;
+  color: var(--success);
+  font-weight: 600;
+}
+.agenda-summary {
+  gap: 14px;
+}
+.agenda-summary h2 {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 10px;
+  font-size: 20px;
+  font-weight: 650;
+}
+.agenda-summary small {
+  font-size: 13px;
+  font-weight: 450;
+}
+.agenda-summary .grow > small {
+  margin-top: 3px;
+}
+.agenda-summary .text-btn {
+  font-size: 13px;
+  min-height: 36px;
+  padding: 4px;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+.progress-ring {
+  width: 54px;
+  height: 54px;
+  padding: 5px;
+  display: grid;
+  border-radius: 50%;
+  flex: none;
+}
+.progress-ring b {
+  display: grid;
+  place-content: center;
+  background: var(--paper);
+  font: 650 13px/1.2 system-ui;
+  font-variant-numeric: tabular-nums;
+  border-radius: inherit;
+}
+.agenda-content .quick-task {
+  border: 1px solid var(--line);
+  background: var(--bg);
+  margin-top: 18px;
+}
+.agenda-content .quick-task:focus-within,
+.search-input:focus-within {
+  background: var(--paper);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--soft);
+}
+.quick-task .icon:not(:disabled) {
+  color: white;
+  background: var(--button);
+}
+.quick-task .icon:disabled {
+  color: var(--muted);
+}
+.agenda-content .task-row .meta:empty {
+  display: none;
+}
+.agenda-content .task-text:hover {
+  color: var(--accent);
+}
+.agenda-content .task-row .warning {
+  color: var(--gold);
+  font-weight: 600;
+}
+.agenda-content .tick span {
+  width: 19px;
+  height: 19px;
+  border-radius: 7px;
+}
+.agenda-content .tick {
+  width: 30px;
+  margin-left: -5px;
+}
+.full-plan .agenda-content .empty {
+  padding: clamp(24px, 3vw, 44px) 0 22px;
+}
+.full-plan .agenda-content .empty p {
+  max-width: 21em;
+}
+.mini .home-calendar-head h3 {
+  font-size: 16px;
+}
+.mini .home-calendar-head .square {
+  width: 34px;
+  height: 34px;
+}
+.mini .home-calendar-head .row {
+  gap: 5px;
+}
+.mini .calendar-toggle {
+  min-height: 34px;
+}
+.mini .dates button {
+  padding-bottom: 12px;
+}
+.mini .dates .today:not([aria-pressed='true']) {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.mini .plan-heading .icon {
+  width: 32px;
+}
+
+/* The calendar stays open while changing the start, end or reminder. */
+dialog.plan-dialog {
+  width: min(872px, 96vw);
+  max-height: 94dvh;
+  scroll-padding-bottom: 78px;
+}
+.plan-dialog .modal-inner {
+  padding: 24px 28px 0;
+}
+.plan-dialog .modal-head {
+  margin-bottom: 18px;
+}
+.plan-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 0.93fr) minmax(0, 1.07fr);
+  align-items: start;
+  gap: 28px;
+}
+.plan-details {
+  display: flex;
+  flex-direction: column;
+  gap: 17px;
+  padding-top: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.plan-details label:not(.check) {
+  font-weight: 550;
+}
+.plan-details input:not([type='checkbox']) {
+  padding: 12px;
+  font-weight: 400;
+  font-size: 16px;
+}
+.plan-shortcuts {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.plan-shortcuts .chip {
+  padding: 8px 12px;
+  font-size: 14px;
+}
+.plan-shortcuts .chip:hover {
+  background: var(--active);
+  color: var(--accent);
+}
+.date-pair,
+.alarm-controls {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.plan-date {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  min-width: 0;
+}
+.plan-date:hover,
+.plan-date.active {
+  border-color: var(--accent);
+}
+.plan-date.active {
+  box-shadow: 0 0 0 3px var(--soft);
+  background: var(--soft);
+}
+.plan-date > button:first-child {
+  flex: 1;
+  align-items: flex-start;
+  padding: 10px 10px 11px 13px;
+  flex-direction: column;
+  gap: 3px;
+  border-radius: inherit;
+  white-space: nowrap;
+}
+.plan-date small {
+  font-size: 13px;
+  color: var(--sub);
+}
+.plan-date.active small,
+.plan-date.active span {
+  color: var(--accent);
+}
+.plan-date:not(.active) span {
+  color: var(--ink);
+}
+.plan-date span {
+  font:
+    560 16px/1.45 system-ui,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.plan-date > svg,
+.plan-date > .icon {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  color: var(--muted);
+  width: 32px;
+  height: 32px;
+}
+.plan-date > svg {
+  padding: 8px;
+  pointer-events: none;
+}
+.plan-date > .icon svg {
+  width: 15px;
+}
+.plan-alarm {
+  display: grid;
+  gap: 11px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.plan-alarm .row svg {
+  color: var(--muted);
+}
+.alarm-switch {
+  width: 42px;
+  height: 24px;
+  border-radius: 16px;
+  background: var(--light);
+  padding: 3px;
+  justify-content: flex-start;
+}
+.alarm-switch span {
+  width: 18px;
+  height: 18px;
+  background: white;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px #0002;
+}
+.alarm-switch[aria-checked='true'] {
+  background: var(--button);
+  justify-content: flex-end;
+}
+.time-field {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}
+.time-field select {
+  font-size: 16px;
+  padding: 9px 7px;
+  height: 44px;
+  cursor: pointer;
+  min-width: 60px;
+}
+.plan-details .check {
+  gap: 9px;
+  min-height: 32px;
+}
+.plan-details .check input {
+  margin-left: 0;
+}
+.calendar-picker {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  border-radius: 16px;
+  padding: 14px 18px 16px;
+  min-width: 0;
+}
+.picker-title {
+  color: var(--accent);
+  margin-bottom: 9px;
+  padding: 0 5px 9px;
+  border-bottom: 1px solid var(--line);
+}
+.picker-title strong {
+  font-size: 14px;
+}
+.calendar-picker .month-grid {
+  margin-top: 10px;
+  gap: 3px;
+}
+.calendar-picker .month-grid button {
+  height: 44px;
+}
+.calendar-picker .month-grid b {
+  font:
+    520 16px/1.2 system-ui,
+    sans-serif;
+}
+.calendar-picker .month-grid small {
+  font-size: 13px;
+}
+.calendar-picker .month-grid .in-range {
+  background: var(--active);
+  color: var(--accent);
+  border-radius: 5px;
+}
+.calendar-picker .month-grid button:hover {
+  background: var(--active);
+  color: var(--accent);
+}
+.calendar-picker .month-grid button[aria-pressed='true'] {
+  background: var(--button);
+  color: white;
+}
+.form-actions {
+  margin: 0;
+}
+.alarm-dialog {
+  scroll-padding-bottom: 72px;
+}
+.alarm-dialog .modal-inner {
+  padding-bottom: 0;
+}
+.alarm-dialog .stack > .row {
+  flex-wrap: wrap;
+}
+.alarm-dialog .stack > .row span {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.alarm-dialog .form-actions,
+.plan-dialog .form-actions {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+  padding: 16px 0 20px;
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+}
+.plan-dialog .form-actions > :not(.remove-plan) {
+  padding: 11px 24px;
+}
+.remove-plan {
+  margin-right: auto;
+}
+@media (max-width: 900px) {
+  .plan-dialog .modal-inner {
+    padding-inline: 20px;
+  }
+  .plan-editor {
+    gap: 18px;
+  }
+  .plan-shortcuts .chip {
+    padding-inline: 9px;
+  }
+}
+@media (max-width: 780px) {
+  .full-plan > .tabs {
+    width: 100%;
+    gap: 2px;
+    margin-bottom: 14px;
+  }
+  .full-plan > .tabs button {
+    flex: 1 0 auto;
+    padding-inline: 6px;
+    gap: 4px;
+    min-height: 40px;
+  }
+  .full-plan .month-grid button,
+  .mini .month-grid button {
+    height: 44px;
+  }
+  .full-plan .month-grid {
+    margin-top: 8px;
+  }
+  .full-plan .month-grid button b {
+    font-size: 15px;
+  }
+  .month-overview {
+    margin-top: 9px;
+    padding-top: 10px;
+  }
+  .full-plan .month-nav .icon,
+  .mini .month-nav .icon,
+  .mini .plan-heading .icon,
+  .calendar-picker .month-nav .icon,
+  .mini .home-calendar-head .square {
+    height: 40px;
+    width: 40px;
+  }
+  .calendar-toggle,
+  .mini .calendar-toggle,
+  .month-nav select,
+  .plan-heading .soft {
+    min-height: 40px;
+  }
+  .agenda-summary {
+    gap: 10px;
+  }
+  .agenda-summary h2 {
+    font-size: 17px;
+    column-gap: 7px;
+  }
+  .agenda-summary small {
+    font-size: 12px;
+  }
+  .agenda-summary .text-btn {
+    font-size: 12px;
+    padding-inline: 0;
+  }
+  .progress-ring {
+    height: 46px;
+    width: 46px;
+    padding: 4px;
+  }
+  .progress-ring b {
+    font-size: 12px;
+  }
+  .agenda-content .quick-task {
+    margin-top: 12px;
+  }
+  .agenda-content .tick {
+    width: 36px;
+    margin-left: -7px;
+  }
+  .agenda-content .task-row {
+    align-items: center;
+    padding: 10px 0;
+    gap: 5px;
+  }
+  .agenda-content .task-text {
+    min-height: 32px;
+  }
+  .agenda-content .task-row .subtle {
+    width: 34px;
+  }
+  .agenda-content .task-row .meta {
+    margin-top: 0;
+  }
+}
+@media (max-width: 620px) {
+  .full-plan > .tabs:has(button:nth-child(6)) {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .full-plan > .tabs button svg {
+    display: none;
+  }
+}
+@media (max-width: 380px) {
+  .full-plan > .tabs button {
+    padding-inline: 4px;
+    font-size: 12px;
+  }
+  .mini .home-calendar-head h3 {
+    font-size: 14px;
+  }
+  .full-plan .month-nav .icon,
+  .mini .month-nav .icon {
+    width: 34px;
+  }
+  .month-heading .soft {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 760px) {
+  dialog.plan-dialog {
+    width: min(500px, 96vw);
+    max-width: 96vw;
+  }
+  dialog.alarm-dialog {
+    max-width: 96vw;
+    width: min(96vw, 440px);
+    max-height: 94dvh;
+  }
+  .alarm-dialog .modal-inner,
+  .plan-dialog .modal-inner {
+    padding: 12px 12px 0;
+  }
+  .plan-editor {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .alarm-dialog .modal-head,
+  .plan-dialog .modal-head {
+    margin-bottom: 6px;
+  }
+  .plan-details {
+    gap: 10px;
+  }
+  .alarm-dialog .stack,
+  .plan-dialog .stack {
+    gap: 8px;
+  }
+  .plan-shortcuts .chip {
+    font-size: 13px;
+    padding: 8px;
+  }
+  .plan-date > button:first-child {
+    padding: 7px 10px;
+  }
+  .plan-alarm {
+    padding-top: 10px;
+  }
+  .alarm-dialog .form-actions,
+  .plan-dialog .form-actions {
+    padding: 9px 0;
+    gap: 7px;
+  }
+  .plan-dialog .form-actions > :not(.remove-plan) {
+    padding: 11px 15px;
+  }
+  .calendar-picker {
+    padding: 8px;
+    border-radius: 12px;
+  }
+  .calendar-picker .month-grid {
+    margin-top: 6px;
+    gap: 2px;
+  }
+  .calendar-picker .month-grid button {
+    height: 44px;
+  }
+  .picker-title {
+    margin-bottom: 3px;
+    padding-bottom: 4px;
+  }
+}
+@media (max-width: 380px) {
+  .month-nav select,
+  .time-field select,
+  .plan-date span {
+    font-size: 14px;
+  }
+  .month-nav {
+    gap: 1px;
+  }
+  .calendar-picker .month-nav .icon {
+    width: 34px;
+  }
+  .month-nav select {
+    padding-inline: 2px;
+  }
+  .alarm-dialog .stack > .row {
+    gap: 4px;
+    font-size: 14px;
+  }
+  .alarm-dialog .stack > .row span svg {
+    display: none;
+  }
+  .plan-dialog .plan-details {
+    gap: 8px;
+  }
+  .plan-dialog .plan-editor {
+    gap: 9px;
+  }
+  .time-field select {
+    min-width: 46px;
+    padding-inline: 4px;
+  }
+  .plan-shortcuts {
+    gap: 4px;
+  }
+  .plan-shortcuts .chip {
+    padding: 7px 6px;
+  }
+  .plan-dialog .form-actions > :not(.remove-plan) {
+    padding-inline: 10px;
+  }
+}

@@ -1,8 +1,10 @@
+<!-- Generated from public/logo.svg by scripts/android-icons.mjs. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <group android:translateX="16" android:translateY="18" android:scaleX="1.18" android:scaleY="1.18">
-        <path android:fillColor="#B2D4FF" android:pathData="M14,18 Q24,15 30.5,21 V50 Q24,45 14,46 Z"/>
-        <path android:fillColor="#FFFCF1" android:pathData="M50,18 Q38,17 33.5,23 V50 Q40,45 50,46 Z"/>
-        <path android:fillColor="#FFCB7D" android:pathData="M33,20 Q34,10 45,10 Q42,18 33,20 Z"/>
+    <group android:translateX="20.4" android:translateY="20.4" android:scaleX="0.7" android:scaleY="0.7">
+        <path android:fillColor="#FFFFFF" android:pathData="M16 44C15 36 21 28 30 28C37 10 63 11 69 31C77 32 82 38 81 46C70 42 59 43 48 50C38 43 27 41 16 44Z"/>
+        <path android:fillColor="#AAEDF2" android:pathData="M15 52Q15 49 18 49C29 48 38 51 45 56L45 78C37 73 29 71 18 71Q15 71 15 68Z"/>
+        <path android:fillColor="#FFFFFF" android:pathData="M51 56C59 51 68 48 78 49Q81 49 81 52L81 68Q81 71 78 71C68 71 59 73 51 78Z"/>
+        <path android:fillColor="#FFAC48" android:pathData="M65 50C68 49.3 71 49 74 49V65L69.5 62L65 66Z"/>
     </group>
 </vector>

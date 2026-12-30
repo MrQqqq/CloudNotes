@@ -4,24 +4,26 @@
   font-display: swap;
 }
 :root {
-  --bg: #f5f7fc;
-  --side: #fff;
+  --bg: #f4f7f8;
+  --side: #fbfdfd;
   --paper: #fff;
-  --well: #f3f6fc;
-  --ink: #202d46;
-  --muted: #697791;
-  --sub: #485872;
-  --light: #8795ae;
-  --line: #e5eaf3;
-  --active: #e7efff;
-  --accent: #3868ed;
-  --accent2: #2955d9;
-  --soft: #edf3ff;
-  --danger: #c43a54;
-  --gold: #ae661d;
-  --rail: 224px;
+  --well: #eef3f4;
+  --ink: #132f3d;
+  --muted: #536772;
+  --sub: #354e5b;
+  --light: #647681;
+  --line: #dce6e8;
+  --active: #d3f2ee;
+  --accent: #006d76;
+  --success: #08735a;
+  --accent2: #005964;
+  --soft: #e4f6f4;
+  --danger: #b83149;
+  --gold: #9a4c0d;
+  --rail: 232px;
   --shadow: 0 3px 12px #182f6706, 0 1px 3px #0e286704;
-  --radius: 17px;
+  --radius: 16px;
+  scroll-padding-block: 88px 24px;
   font:
     15px/1.55 -apple-system,
     BlinkMacSystemFont,
@@ -149,7 +151,7 @@ input:not([type='checkbox'], [type='range']):focus,
 textarea:focus,
 select:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px #3868ed15;
+  box-shadow: 0 0 0 3px var(--soft);
 }
 input[type='checkbox'],
 input[type='range'] {
@@ -279,10 +281,6 @@ hr {
   color: #fff;
   box-shadow: 0 1px 2px #2443340c;
 }
-.primary:disabled {
-  background: var(--accent);
-  opacity: 0.75;
-}
 .primary:not(:disabled):hover {
   background: var(--accent2);
 }
@@ -391,8 +389,16 @@ hr {
   padding: 27px 16px 16px;
   background: var(--side);
   border-right: 1px solid var(--line);
-  overflow: auto;
+  overflow: hidden;
   z-index: 5;
+}
+.side-scroll {
+  overflow-y: auto;
+  min-height: 0;
+  padding: 5px;
+  margin-inline: -5px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
 }
 .side > .brand {
   margin: 0 10px 23px;
@@ -442,12 +448,12 @@ kbd {
   width: 19px;
   height: 19px;
 }
-.side .nav-active {
+.side [aria-current='page'] {
   background: var(--active) !important;
   color: var(--accent) !important;
   font-weight: 650;
 }
-.side .nav-active svg {
+.side [aria-current='page'] svg {
   stroke-width: 2.1;
 }
 .side em {
@@ -529,11 +535,56 @@ kbd {
   width: calc(100% - var(--rail));
   margin-left: var(--rail);
 }
-.collapsed {
+.collapsed.in-editor {
   --rail: 0px;
 }
-.collapsed .side {
+.collapsed.in-editor .side {
   display: none;
+}
+@media (min-width: 781px) {
+  .collapsed:not(.in-editor) {
+    --rail: 68px;
+  }
+  .collapsed .side {
+    padding-inline: 10px;
+  }
+  .collapsed .side > .brand {
+    margin-inline: auto;
+  }
+  .collapsed
+    .side
+    :is(
+      .brand span,
+      .side-search,
+      nav span,
+      .side-scroll > :not(nav),
+      .bottom-side > :not(.profile),
+      .profile .grow,
+      .profile > svg
+    ) {
+    display: none;
+  }
+  .collapsed .side nav > button:not(.profile) {
+    position: relative;
+    justify-content: center;
+    min-height: 44px;
+    padding-inline: 0;
+    width: 100%;
+  }
+  .collapsed .side nav em {
+    position: absolute;
+    top: 3px;
+    right: 2px;
+    min-width: 14px;
+    padding: 0 3px;
+    font-size: 10px;
+    color: white;
+    background: var(--button);
+  }
+  .collapsed .side .profile {
+    justify-content: center;
+    padding: 5px;
+  }
 }
 .topbar,
 .editor-head {
@@ -816,7 +867,7 @@ kbd {
 }
 .track div {
   height: 100%;
-  background: var(--accent);
+  background: var(--success);
   border-radius: 6px;
 }
 .empty {
@@ -887,7 +938,7 @@ kbd {
   border-color: var(--accent);
 }
 .done .tick span {
-  background: var(--accent);
+  background: var(--success);
   color: white;
   border-color: var(--accent);
 }
@@ -973,11 +1024,6 @@ kbd {
 .full-plan .dates button span {
   font-size: 18px;
 }
-.full-plan .progress-heading {
-  margin-top: 30px;
-  font-size: 16px;
-  font-weight: 600;
-}
 .goal {
   margin-top: 20px;
   padding: 16px 20px;
@@ -1003,6 +1049,9 @@ kbd {
   border: none;
   padding: 11px 0;
   box-shadow: none;
+}
+.search-input input {
+  min-width: 0;
 }
 .search-input:focus-within {
   border-color: var(--accent);
@@ -1111,17 +1160,6 @@ kbd {
 }
 .doc-meta svg {
   width: 16px;
-}
-.writing-area input.page-input:not([type='checkbox'], [type='range']) {
-  padding: 0;
-  min-height: 56px;
-  font-size: 34px;
-  font-weight: 650;
-  border: 0;
-  box-shadow: none;
-  margin: 12px 0 10px;
-  letter-spacing: 0.01em;
-  border-radius: 0;
 }
 .editor-bottom {
   margin-top: 24px;
@@ -1322,11 +1360,11 @@ dialog {
   border-radius: 21px;
   width: min(445px, 94vw);
   max-height: 89dvh;
-  box-shadow: 0 24px 90px #10261d2a;
+  box-shadow: 0 24px 90px #081d3a30;
   overscroll-behavior: contain;
 }
 dialog::backdrop {
-  background: #12261e50;
+  background: #06172b66;
   backdrop-filter: blur(2px);
 }
 dialog.wide {
@@ -1488,7 +1526,7 @@ button.list-action:hover {
 }
 @media (max-width: 1180px) {
   :root {
-    --rail: 198px;
+    --rail: 210px;
   }
   .side {
     padding-left: 12px;
@@ -1548,9 +1586,6 @@ button.list-action:hover {
   .library .section-title {
     margin-top: 20px;
   }
-  .page-input {
-    max-width: 100%;
-  }
   .editor-head {
     padding: 0 15px;
   }
@@ -1564,6 +1599,7 @@ button.list-action:hover {
 @media (max-width: 780px) {
   :root {
     --rail: 0px;
+    scroll-padding-block: 72px calc(88px + env(safe-area-inset-bottom));
   }
   .side,
   .desktop,
@@ -1772,11 +1808,6 @@ button.list-action:hover {
   .writing-area {
     padding: 18px 20px 64px;
   }
-  .writing-area input.page-input:not([type='checkbox'], [type='range']) {
-    font-size: 27px;
-    min-height: 42px;
-    margin: 9px 0 4px;
-  }
   .writing-area .prose {
     line-height: 1.78;
   }
@@ -1870,8 +1901,7 @@ button.list-action:hover {
 }
 @media (max-width: 355px) {
   .topbar .sync span,
-  .plan-btn span,
-  .record-tools .badge {
+  .plan-btn span {
     display: none;
   }
   .tabs button {

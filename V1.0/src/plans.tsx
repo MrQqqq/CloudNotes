@@ -1,8 +1,19 @@
-import { pendingByDay, monthDays, shiftMonth, plannedForWeek } from './calendar'
-import { teamTaskInView } from './calendar'
+import {
+  pendingByDay,
+  monthDays,
+  monthProgress,
+  taskInView,
+  teamTaskInView,
+  overdue,
+  localMinute,
+  scheduleTask,
+  reminderTime,
+  goalWeek,
+} from './calendar'
+import { CalendarPicker, DateField, MonthNav, MonthGrid, TimeField, defaultReminder } from './DateControls'
 import { steps, late, type Team, type OpenRoom } from './teamClient'
 import { WorkIcon } from './teamHub'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import {
   Bell,
   ChevronLeft,
@@ -12,6 +23,11 @@ import {
   Link2,
   CalendarDays,
   CalendarRange,
+  Calendar1,
+  ListChecks,
+  CalendarClock,
+  Inbox,
+  Users,
   CornerDownLeft,
 } from 'lucide-react'
 import {
@@ -33,19 +49,55 @@ import {
   useWorkspace,
 } from './data'
 import { type EditTask, type ViewDoc, Modal, DateStrip, Empty, Submit, TaskRow } from './ui'
-export type TaskEditor = { item: Item; t: Task; fresh: boolean; proposedBody?: string; onSaved?: () => void }
+export type TaskEditor = {
+  item: Item
+  t: Task
+  fresh: boolean
+  proposedBody?: string
+  onSaved?: (saved: Task) => void
+}
 export const pairs = (items: Item[]) =>
   items.filter((d) => !d.deleted).flatMap((item) => item.tasks.map((t) => ({ item, t })))
-export const onDay = (t: Task, day: string) => t.date === day || t.due === day
-export const overdue = (t: Task) =>
-  !t.done && !onDay(t, iso()) && ((!!t.due && t.due < iso()) || (!!t.date && t.date < iso()))
 export function TaskDialog({ initial, close }: { initial: TaskEditor; close: () => void }) {
   const { item, t: orig, fresh } = initial
   const [t, set] = useState(orig)
-  const [at, A] = useState(
-    orig.at ? iso(new Date(orig.at)) + 'T' + new Date(orig.at).toTimeString().slice(0, 5) : '',
-  )
-  const patch = (v: Partial<Task>) => set({ ...t, ...v })
+  const [at, A] = useState(orig.at ? localMinute(orig.at) : '')
+  const [active, activate] = useState<'date' | 'due' | 'alarm'>('date')
+  const [month, move] = useState(orig.date || orig.due || iso())
+  const patch = (v: Partial<Task>) => set((prev) => ({ ...prev, ...v }))
+  const picked = active === 'alarm' ? at.slice(0, 10) : t[active]
+  const goalDay = t.date || t.due || at.slice(0, 10) || iso()
+  const invalid = !!t.date && !!t.due && t.due < t.date
+  const calendar = useRef<HTMLElement>(null)
+  function revealCalendar() {
+    requestAnimationFrame(() => calendar.current?.scrollIntoView({ block: 'nearest' }))
+  }
+  function focus(field: typeof active) {
+    revealCalendar()
+    activate(field)
+    move((field === 'alarm' ? at.slice(0, 10) : t[field]) || goalDay)
+  }
+  function pick(day: string, field = active) {
+    move(day)
+    if (field === 'alarm') A(day + at.slice(10))
+    else if (field === 'date') {
+      patch({ date: day })
+      activate('due')
+      revealCalendar()
+    } else patch({ due: day })
+  }
+  function toggleAlarm() {
+    if (at) {
+      A('')
+      if (active === 'alarm') focus('date')
+    } else {
+      const time = defaultReminder(goalDay)
+      A(time)
+      activate('alarm')
+      revealCalendar()
+      move(time.slice(0, 10))
+    }
+  }
   const choices = rowsOf(item.body).filter(
     (r) => r.raw && !item.tasks.some((t) => !t.detached && t.line === r.line),
   )
@@ -60,166 +112,216 @@ export function TaskDialog({ initial, close }: { initial: TaskEditor; close: () 
   }
   async function save() {
     const latest = verify()
-    const reminder = at ? new Date(at).getTime() : 0
-    if (reminder && reminder !== orig.at && reminder < Date.now()) throw Error('请选择未来的提醒时间')
     if (!t.text.trim()) throw Error('请填写任务内容')
-    const value = { ...t, text: t.text.trim(), at: reminder, date: t.date || at.slice(0, 10) }
+    const value = scheduleTask({ ...t, text: t.text.trim() }, at, orig, fresh)
     if (
       !fresh &&
       orig.date &&
-      t.date &&
-      orig.date !== t.date &&
+      value.date &&
+      orig.date !== value.date &&
       orig.at > Date.now() &&
-      orig.at === reminder &&
+      orig.at === value.at &&
+      at.slice(0, 10) === orig.date &&
       confirm('将原来的提醒一并移至新的计划日？')
-    ) {
-      const moved = new Date(t.date + at.slice(10)).getTime()
-      if (moved <= Date.now()) throw Error('改期后提醒已经过期，请重新选择')
-      value.at = moved
-    }
+    )
+      value.at = reminderTime(value.date + at.slice(10))
     const source = initial.proposedBody === undefined ? latest : reconcile(latest, initial.proposedBody)
     await put(withTask(source, value), true)
     if (current().storageError) throw Error('本机写入失败，请导出备份')
-    initial.onSaved?.()
+    initial.onSaved?.(value)
     close()
     notify(fresh ? '已加入计划' : '计划已更新')
   }
   return (
-    <Modal title={fresh ? '加入计划' : '编辑计划'} onClose={close}>
-      <Submit action={save} label={fresh ? '加入计划' : '保存修改'}>
-        <label>
-          事项
-          <input
-            required
-            autoFocus
-            placeholder="要完成什么？"
-            maxLength={600}
-            value={t.text}
-            onChange={(e) => patch({ text: e.target.value })}
-          />
-        </label>
-        {item.kind !== 'task' && (
-          <small className="row">
-            <Link2 />
-            来源 · {visibleTitle(item)}
-          </small>
-        )}
-        {t.detached && (
-          <label>
-            原句已变化，重新关联
-            <select
-              value=""
-              onChange={(e) => {
-                const r = choices.find((x) => x.line === +e.target.value)
-                if (r) patch({ ...r, text: plain(r.raw), detached: false })
-              }}
-            >
-              <option value="">保留独立状态</option>
-              {choices.map((r) => (
-                <option key={r.line} value={r.line}>
-                  {r.line + 1} · {r.raw}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <div className="row wrap">
-          {[
-            [iso(), '今天'],
-            [shift(iso(), 1), '明天'],
-            ['', '暂不安排'],
-          ].map(([d, label]) => (
-            <button
-              className="chip"
-              type="button"
-              key={label}
-              aria-pressed={t.date === d}
-              onClick={() => patch({ date: d })}
-            >
-              {label}
+    <Modal className="plan-dialog" title={fresh ? '加入计划' : '编辑计划'} onClose={close}>
+      <Submit
+        disabled={invalid}
+        action={save}
+        label={fresh ? '加入计划' : '保存修改'}
+        actions={
+          <>
+            {!fresh && (
+              <button
+                type="button"
+                className="danger text-btn remove-plan"
+                onClick={async () => {
+                  if (
+                    !confirm(
+                      item.kind === 'task'
+                        ? '将计划移入回收站并取消提醒？'
+                        : '移出计划并取消提醒？原文中的清单行会保留。',
+                    )
+                  )
+                    return
+                  try {
+                    const latest = verify()
+                    await put(
+                      item.kind === 'task'
+                        ? { ...latest, deleted: Date.now() }
+                        : { ...latest, tasks: latest.tasks.filter((x) => x.id !== orig.id) },
+                      true,
+                    )
+                    if (current().storageError) throw Error('本机写入失败，请导出备份')
+                    close()
+                  } catch (e) {
+                    alert((e as Error).message)
+                  }
+                }}
+              >
+                <Trash2 />
+                {item.kind === 'task' ? '移入回收站' : '移出计划'}
+              </button>
+            )}
+
+            <button type="button" className="soft" onClick={close}>
+              取消
             </button>
-          ))}
-        </div>
-        <div className="fields">
-          <label>
-            计划日
-            <input type="date" value={t.date} onChange={(e) => patch({ date: e.target.value })} />
-          </label>
-          <label>
-            截止日
-            <input type="date" value={t.due} onChange={(e) => patch({ due: e.target.value })} />
-          </label>
-        </div>
-        <label>
-          单次提醒
-          <input type="datetime-local" value={at} onChange={(e) => A(e.target.value)} />
-        </label>
-        {at && <small>默认在应用打开时提醒。登录后可在「设备与提醒」中启用系统推送。</small>}
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={!!t.goal}
-            onChange={(e) => patch({ goal: e.target.checked ? monday(t.date || iso()) : undefined })}
-          />
-          计入周目标（{(t.goal || monday(t.date || iso())).slice(5)} 起）
-        </label>
-      </Submit>
-      {!fresh && (
-        <button
-          className="danger text-btn"
-          onClick={async () => {
-            if (!confirm('移出计划并取消提醒？原文中的清单行会保留。')) return
-            try {
-              const latest = verify()
-              await put(
-                item.kind === 'task'
-                  ? { ...latest, deleted: Date.now() }
-                  : { ...latest, tasks: latest.tasks.filter((x) => x.id !== orig.id) },
-                true,
-              )
-              close()
-            } catch (e) {
-              alert((e as Error).message)
+          </>
+        }
+      >
+        <div className="plan-editor">
+          <div className="plan-details">
+            <label>
+              事项
+              <input
+                required
+                data-initial-focus={window.innerWidth > 760 ? '' : undefined}
+                placeholder="要完成什么？"
+                maxLength={600}
+                value={t.text}
+                onChange={(e) => patch({ text: e.target.value })}
+              />
+            </label>
+            {item.kind !== 'task' && (
+              <small className="row">
+                <Link2 />
+                来源 · {visibleTitle(item)}
+              </small>
+            )}
+            {t.detached && (
+              <label>
+                原句已变化，重新关联
+                <select
+                  value=""
+                  onChange={(e) => {
+                    const r = choices.find((x) => x.line === +e.target.value)
+                    if (e.target.value && r) patch({ ...r, text: plain(r.raw), detached: false })
+                  }}
+                >
+                  <option value="">保留独立状态</option>
+                  {choices.map((r) => (
+                    <option key={r.line} value={r.line}>
+                      {r.line + 1} · {r.raw}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+
+            <div className="plan-shortcuts">
+              {[
+                [iso(), '今天'],
+                [shift(iso(), 1), '明天'],
+                [shift(monday(iso()), 7), '下周一'],
+              ].map(([d, label]) => (
+                <button type="button" className="chip" key={label} onClick={() => pick(d, 'date')}>
+                  {label}
+                </button>
+              ))}
+              <button
+                type="button"
+                className="chip"
+                aria-pressed={!t.date && !t.due && !at}
+                onClick={() => {
+                  patch({ date: '', due: '', goal: undefined })
+                  A('')
+                  move(iso())
+                  activate('date')
+                }}
+              >
+                暂不安排
+              </button>
+            </div>
+            <div className="date-pair">
+              <DateField
+                label="开始日期"
+                active={active === 'date'}
+                value={t.date}
+                open={() => focus('date')}
+                clear={() => {
+                  patch({ date: '' })
+                  focus('date')
+                }}
+              />
+              <DateField
+                label="截止日期"
+                active={active === 'due'}
+                value={t.due}
+                open={() => focus('due')}
+                clear={() => {
+                  patch({ due: '' })
+                  focus('due')
+                }}
+              />
+            </div>
+
+            <div className="plan-alarm">
+              <div className="row between">
+                <span className="row">
+                  <Bell />
+                  单次提醒
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-label="单次提醒"
+                  aria-checked={!!at}
+                  className="alarm-switch"
+                  onClick={toggleAlarm}
+                >
+                  <span />
+                </button>
+              </div>
+              {at && (
+                <>
+                  <div className="alarm-controls">
+                    <DateField
+                      label="提醒日期"
+                      active={active === 'alarm'}
+                      value={at.slice(0, 10)}
+                      open={() => focus('alarm')}
+                    />
+                    <TimeField value={at} change={A} />
+                  </div>
+                  <small>默认在应用打开时提醒。</small>
+                </>
+              )}
+            </div>
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={!!t.goal}
+                onChange={(e) => patch({ goal: e.target.checked ? monday(goalDay) : undefined })}
+              />
+              计入周目标（{goalWeek(t, at, orig).slice(5)} 起）
+            </label>
+          </div>
+          <CalendarPicker
+            ref={calendar}
+            error={invalid ? '截止日期不能早于开始日期' : undefined}
+            label={
+              active === 'date' ? '选择开始日期' : active === 'due' ? '选择截止日期（可选）' : '选择提醒日期'
             }
-          }}
-        >
-          <Trash2 />
-          {item.kind === 'task' ? '移入回收站' : '移出计划'}
-        </button>
-      )}
+            date={month}
+            move={move}
+            change={pick}
+            selected={picked}
+            start={active !== 'alarm' ? t.date : ''}
+            end={active !== 'alarm' ? t.due : ''}
+          />
+        </div>
+      </Submit>
     </Modal>
-  )
-}
-function MonthGrid({
-  date,
-  change,
-  counts,
-}: {
-  date: string
-  change: (value: string) => void
-  counts: Map<string, number>
-}) {
-  const days = monthDays(date)
-  return (
-    <div className="month-grid">
-      {Array.from('一二三四五六日', (s) => (
-        <small key={s}>{s}</small>
-      ))}
-      {days.map((day) => (
-        <button
-          key={day}
-          className={
-            (day.slice(0, 7) !== date.slice(0, 7) ? 'muted-day ' : '') + (day === iso() ? 'today' : '')
-          }
-          aria-pressed={day === date}
-          aria-label={day + ' ' + (counts.get(day) || 0) + ' 项待办'}
-          onClick={() => change(day)}
-        >
-          <b>{Number(day.slice(-2))}</b>
-          {counts.has(day) && <i>{counts.get(day)}</i>}
-        </button>
-      ))}
-    </div>
   )
 }
 type Props = {
@@ -234,6 +336,15 @@ type Props = {
   team?: Team
   openRoom?: OpenRoom
 }
+const planTabs = [
+  ['月历', '月历', CalendarRange],
+  ['当天', '周历', Calendar1],
+  ['本周', '周计划', ListChecks],
+  ['未来 7 天', '未来 7 天', CalendarClock],
+  ['未安排', '未安排', Inbox],
+  ['我的分工', '我的分工', Users],
+] as const
+
 export function Planner({
   items,
   edit,
@@ -249,22 +360,19 @@ export function Planner({
   const [goal, G] = useState<string | null>(null)
   const [unfinished, hideDone] = useState(false)
   const [quick, setQuick] = useState('')
-  const monthly = filter === '月历'
+  const [adding, setAdding] = useState(false)
+  const [homeMonth, setHomeMonth] = useState(false)
+  const monthly = small ? homeMonth : filter === '月历'
+  const today = iso()
   const all = filter === '我的分工' ? [] : pairs(items)
   const start = monday(date)
-  const weekEnd = shift(start, 6)
   const week = items.find((d) => !d.deleted && d.kind === 'week' && d.week === start)
   const list = all
-    .filter(({ t }) => {
-      if (filter === '未安排') return !t.date && !t.due
-      if (filter === '未来 7 天') return [t.date, t.due].some((x) => x > iso() && x <= shift(iso(), 7))
-      if (filter === '本周') return plannedForWeek(t, start, weekEnd)
-      return onDay(t, date) || (date === iso() && overdue(t))
-    })
+    .filter(({ t }) => taskInView(t, filter, date, today))
     .sort(
       (a, b) =>
         Number(a.t.done) - Number(b.t.done) ||
-        Number(overdue(b.t)) - Number(overdue(a.t)) ||
+        Number(overdue(b.t, today)) - Number(overdue(a.t, today)) ||
         (a.t.date || a.t.due).localeCompare(b.t.date || b.t.due) ||
         (a.t.at || Infinity) - (b.t.at || Infinity),
     )
@@ -272,10 +380,16 @@ export function Planner({
   const shownWork = work.filter((t) => !unfinished || t.status !== 'done')
   const total = list.length + work.length
   const done = list.filter((x) => x.t.done).length + work.filter((w) => w.status === 'done').length
+  const month = monthly && !small ? monthProgress(date, all, team?.mine) : null
+  const percent = total ? Math.floor((100 * done) / total) : 0
   const shown = unfinished ? list.filter(({ t }) => !t.done) : list
-  const counts = pendingByDay(all)
-  for (const w of team?.mine || [])
-    if (w.due && w.status !== 'done') counts.set(w.due, (counts.get(w.due) || 0) + 1)
+  const days = monthly ? monthDays(date) : Array.from({ length: 7 }, (_, i) => shift(start, i))
+  const counts = pendingByDay(all, days, today)
+  for (const w of team?.mine || []) {
+    if (!w.due || w.status === 'done') continue
+    counts.set(w.due, (counts.get(w.due) || 0) + 1)
+    if (w.due < today) counts.set(today, (counts.get(today) || 0) + 1)
+  }
   function makeTask(text: string) {
     const t = task(text, filter === '未安排' ? '' : filter === '未来 7 天' ? shift(iso(), 1) : date)
     if (filter === '本周') t.goal = start
@@ -285,48 +399,54 @@ export function Planner({
     edit(blank('task'), makeTask(''), true)
   }
   function slide(n: number) {
-    D(monthly ? shiftMonth(date, n) : shift(date, n * 7))
+    D(shift(date, n * 7))
     G(null)
   }
-  const title =
-    filter === '当天' || monthly
-      ? date === iso()
-        ? '今日计划'
-        : date.slice(5).replace('-', ' 月 ') + ' 日计划'
+  const daily = filter === '当天' || monthly
+  const title = daily
+    ? date === today
+      ? '今日计划'
+      : Number(date.slice(5, 7)) + ' 月 ' + Number(date.slice(8)) + ' 日'
+    : filter === '本周'
+      ? '周计划'
       : filter
+  const period = daily
+    ? new Date(date + 'T12:00:00').toLocaleDateString('zh-CN', { weekday: 'long' })
+    : filter === '本周'
+      ? start.slice(5) + ' 至 ' + shift(start, 6).slice(5)
+      : filter === '未来 7 天'
+        ? shift(today, 1).slice(5) + ' 至 ' + shift(today, 7).slice(5)
+        : ''
   return (
     <section className={small ? 'planner mini surface' : 'planner full-plan' + (monthly ? ' monthly' : '')}>
       {!small && (
         <>
           <div className="row between page-title">
-            <h1>我的计划</h1>
+            <h1>
+              <CalendarDays />
+              我的计划
+            </h1>
             <button onClick={add} className="primary">
               <Plus />
               新建计划
             </button>
           </div>
-          <div className="tabs">
-            {[
-              '当天',
-              '未来 7 天',
-              '未安排',
-              '本周',
-              '月历',
-              ...(team?.mine.length || filter === '我的分工' ? ['我的分工'] : []),
-            ].map((f) => (
-              <button
-                aria-pressed={f === filter}
-                key={f}
-                onClick={() => {
-                  F?.(f)
-                  D(iso())
-                  G(null)
-                }}
-              >
-                {f === '月历' && <CalendarRange />}
-                {f === '当天' ? '按日' : f === '本周' ? '周计划' : f}
-              </button>
-            ))}
+          <div className="tabs" role="group" aria-label="计划视图">
+            {planTabs
+              .filter(([key]) => key !== '我的分工' || team?.mine.length || filter === key)
+              .map(([f, label, Icon]) => (
+                <button
+                  aria-pressed={f === filter}
+                  key={f}
+                  onClick={() => {
+                    F?.(f)
+                    G(null)
+                  }}
+                >
+                  <Icon />
+                  {label}
+                </button>
+              ))}
           </div>
         </>
       )}
@@ -334,37 +454,65 @@ export function Planner({
         {(filter === '当天' || filter === '本周' || monthly) && (
           <>
             <div className="calendar-block">
-              <div className="row between plan-heading">
-                <h3>
-                  <CalendarDays />
-                  {small ? title : date.slice(0, 4) + ' 年 ' + Number(date.slice(5, 7)) + ' 月'}
-                </h3>
-                <div className="row tight">
-                  <button className="icon" aria-label={monthly ? '上个月' : '上周'} onClick={() => slide(-1)}>
-                    <ChevronLeft />
-                  </button>
-                  <button className="icon" aria-label={monthly ? '下个月' : '下周'} onClick={() => slide(1)}>
-                    <ChevronRight />
-                  </button>
-                  {small ? (
+              {small && (
+                <div className="row between home-calendar-head">
+                  <h3>
+                    <CalendarDays />
+                    {title}
+                  </h3>
+                  <div className="row tight">
+                    <button
+                      type="button"
+                      className="calendar-toggle"
+                      onClick={() => setHomeMonth(!homeMonth)}
+                    >
+                      <CalendarRange />
+                      {monthly ? '周历' : '月历'}
+                    </button>
                     <button onClick={add} className="square" aria-label="新建计划">
                       <Plus />
                     </button>
-                  ) : (
-                    <button
-                      className="soft"
-                      onClick={() => {
-                        D(iso())
-                        G(null)
-                      }}
-                    >
-                      回到今天
+                  </div>
+                </div>
+              )}
+              {monthly ? (
+                <div className="row between plan-heading month-heading">
+                  <MonthNav date={date} move={D} />
+                  {!small && (
+                    <button className="soft" onClick={() => D(today)}>
+                      今天
                     </button>
                   )}
                 </div>
-              </div>
+              ) : (
+                <div className="row between plan-heading">
+                  <h3>
+                    {!small && <CalendarDays />}
+                    {date.slice(0, 4) + ' 年 ' + Number(date.slice(5, 7)) + ' 月'}
+                  </h3>
+                  <div className="row tight">
+                    <button className="icon" aria-label="上周" onClick={() => slide(-1)}>
+                      <ChevronLeft />
+                    </button>
+                    <button className="icon" aria-label="下周" onClick={() => slide(1)}>
+                      <ChevronRight />
+                    </button>
+                    {!small && (
+                      <button
+                        className="soft"
+                        onClick={() => {
+                          D(today)
+                          G(null)
+                        }}
+                      >
+                        回到今天
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
               {monthly ? (
-                <MonthGrid date={date} change={D} counts={counts} />
+                <MonthGrid date={date} selected={date} move={D} change={D} counts={counts} />
               ) : (
                 <DateStrip
                   marked={new Set(counts.keys())}
@@ -374,6 +522,13 @@ export function Planner({
                     G(null)
                   }}
                 />
+              )}
+              {month && (
+                <div className="month-overview">
+                  <span>{Number(date.slice(5, 7))} 月计划</span>
+                  <strong>{month.total} 项</strong>
+                  <span className="month-done">已完成 {month.done} 项</span>
+                </div>
               )}
             </div>
           </>
@@ -404,41 +559,80 @@ export function Planner({
               {goal === null ? (
                 <p>{week?.title || '写下这周最想完成的一件事'}</p>
               ) : (
-                <input value={goal} autoFocus maxLength={350} onChange={(e) => G(e.target.value)} />
+                <input
+                  value={goal}
+                  aria-label="周目标"
+                  autoFocus
+                  maxLength={350}
+                  onChange={(e) => G(e.target.value)}
+                />
               )}
             </div>
           )}
-          <div className="row between progress-heading">
-            <span>{small ? '完成进度' : title}</span>
-            <div className="row">
-              {!small && done > 0 && (
+          {small ? (
+            total > 0 && (
+              <>
+                <div className="row between progress-heading">
+                  <span>{total === done ? '全部完成' : '待办 ' + (total - done) + ' 项'}</span>
+                  <small>
+                    已完成 <b>{done}</b> / {total}
+                  </small>
+                </div>
+                <div className="track">
+                  <div style={{ width: percent + '%' }} />
+                </div>
+              </>
+            )
+          ) : (
+            <div className="row agenda-summary">
+              {total > 0 && (
+                <span
+                  className="progress-ring"
+                  role="img"
+                  aria-label={'完成 ' + percent + '%'}
+                  style={{
+                    backgroundImage: 'conic-gradient(var(--success) ' + percent + '%, var(--well) 0)',
+                  }}
+                >
+                  <b>{percent}%</b>
+                </span>
+              )}
+              <div className="grow" aria-live="polite">
+                <h2>
+                  {title} {period && <small>{period}</small>}
+                </h2>
+                {total > 0 && (
+                  <small>
+                    待办 {total - done} 项 · 已完成 {done} 项
+                  </small>
+                )}
+              </div>
+              {done > 0 && (
                 <button className="text-btn" aria-pressed={unfinished} onClick={() => hideDone(!unfinished)}>
                   {unfinished ? '显示已完成' : '隐藏已完成'}
                 </button>
               )}
-              <small>
-                <b>{done}</b> / {total}
-              </small>
             </div>
-          </div>
-          <div className="track">
-            <div style={{ width: (total ? (100 * done) / total : 0) + '%' }} />
-          </div>
+          )}
           {!small && filter !== '我的分工' && (
             <form
               className="quick-task"
               onSubmit={(e) => {
                 e.preventDefault()
                 const v = quick.trim()
-                if (!v) return
-                void put(blank('task', { title: v, tasks: [makeTask(v)] })).then(() => {
-                  if (current().storageError) {
-                    notify('本机写入失败，请立即导出备份')
-                    return
-                  }
-                  setQuick((existing) => (existing.trim() === v ? '' : existing))
-                  notify('已添加计划')
-                })
+                if (!v || adding) return
+                setAdding(true)
+                void put(blank('task', { title: v, tasks: [makeTask(v)] }))
+                  .then(() => {
+                    if (current().storageError) {
+                      notify('本机写入失败，请立即导出备份')
+                      return
+                    }
+                    setQuick((existing) => (existing.trim() === v ? '' : existing))
+                    notify('已添加计划')
+                  })
+                  .catch((e) => notify((e as Error).message))
+                  .finally(() => setAdding(false))
               }}
             >
               <Plus />
@@ -457,7 +651,12 @@ export function Planner({
                         : '添加 ' + date.slice(5) + ' 的计划'
                 }
               />
-              <button type="submit" className="icon" aria-label="确定添加计划" disabled={!quick.trim()}>
+              <button
+                type="submit"
+                className="icon"
+                aria-label="确定添加计划"
+                disabled={adding || !quick.trim()}
+              >
                 <CornerDownLeft />
               </button>
             </form>
@@ -483,11 +682,19 @@ export function Planner({
           ))}
           {!shown.length && !shownWork.length ? (
             <Empty
-              title={total ? '计划已全部完成' : small ? '这一天还没有计划' : '暂无计划'}
+              title={
+                total
+                  ? '计划已全部完成'
+                  : filter === '我的分工'
+                    ? '还没有分配给你的任务'
+                    : daily
+                      ? '这一天还没有计划'
+                      : '暂无计划'
+              }
               hint={
                 small || total || filter === '我的分工'
                   ? undefined
-                  : '可直接新建，也可以从文档中挑选一句加入计划。'
+                  : '在上方输入，或选中文档里的文字加入计划。'
               }
             >
               {filter !== '我的分工' && (
@@ -503,7 +710,7 @@ export function Planner({
                 key={item.id + t.id}
                 {...{ item, t, edit, open }}
                 toggle={() => void put(withTask(item, { ...t, done: !t.done }), true)}
-                showDate={filter !== '当天' || overdue(t)}
+                showDate={monthly || filter !== '当天' || overdue(t, today) || !!t.due}
               />
             ))
           )}
@@ -524,6 +731,13 @@ export function Reminders({ open, edit }: { open: ViewDoc; edit: EditTask }) {
     A(null)
     pair.item.kind === 'task' ? edit(pair.item, pair.t) : open(pair.item.id, pair.t.id)
   }
+  useEffect(() => {
+    if (!alarm) return
+    const item = s.entries[alarm.item.id]?.item
+    const t = item?.tasks.find((v) => v.id === alarm.t.id)
+    if (!item || item.deleted || !t || t.done || t.at !== alarm.t.at) A(null)
+    else if (item !== alarm.item) A({ item, t })
+  }, [alarm, s.entries])
   useEffect(() => {
     if (!s.ready) return
     function jump(id: string) {
@@ -557,9 +771,12 @@ export function Reminders({ open, edit }: { open: ViewDoc; edit: EditTask }) {
       if (e.data?.task) jump(e.data.task)
     }
     navigator.serviceWorker?.addEventListener('message', onMessage)
+    check()
+    document.addEventListener('visibilitychange', check)
     const timer = setInterval(check, 5000)
     return () => {
       clearInterval(timer)
+      document.removeEventListener('visibilitychange', check)
       navigator.serviceWorker?.removeEventListener('message', onMessage)
     }
   }, [s.space, s.ready, !!s.last, alarm])

@@ -1,6 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useId, type InputHTMLAttributes } from 'react'
 import {
   ArrowLeft,
+  Eye,
+  EyeOff,
+  Palette,
   Cloud,
   Download,
   Upload,
@@ -34,6 +37,27 @@ import { ShareLink } from './share'
 import QRCode from 'qrcode'
 import { native, platform, serviceOrigin, serviceHost, selectServer } from './native'
 
+function PasswordInput({ label, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
+  const id = useId()
+  const [show, reveal] = useState(false)
+  return (
+    <div className="password-field">
+      <label htmlFor={id}>{label}</label>
+      <div>
+        <input {...props} id={id} type={show ? 'text' : 'password'} />
+        <button
+          type="button"
+          className="icon"
+          aria-label={show ? '隐藏密码' : '显示密码'}
+          aria-controls={id}
+          onClick={() => reveal(!show)}
+        >
+          {show ? <EyeOff /> : <Eye />}
+        </button>
+      </div>
+    </div>
+  )
+}
 function ServerForm() {
   const [url, U] = useState(serviceOrigin)
   const s = useWorkspace()
@@ -126,16 +150,23 @@ export function Auth({ close }: { close: () => void }) {
   const [choose, configure] = useState(false)
   if (native && (!serviceOrigin || choose))
     return (
-      <Modal title="连接同步服务" onClose={close}>
+      <Modal title="连接同步服务" className="access-dialog" onClose={close}>
+        <div className="auth-art">
+          <img src="/logo.svg" alt="" />
+          <div>
+            <b>CloudNotes</b>
+            <p>连接电脑或云端</p>
+          </div>
+        </div>
         <ServerForm />
       </Modal>
     )
   return (
-    <Modal title={mode === 'reset' ? '重设密码' : '登录与注册'} onClose={close}>
+    <Modal title={mode === 'reset' ? '重设密码' : '登录与注册'} className="access-dialog" onClose={close}>
       <div className="auth-art">
         <img src="/logo.svg" alt="" />
         <div>
-          <b>每一页，都能接着写</b>
+          <b>CloudNotes</b>
           <p>在同一服务的手机与电脑间同步</p>
         </div>
       </div>
@@ -169,19 +200,17 @@ export function Auth({ close }: { close: () => void }) {
             onChange={(e) => E(e.target.value)}
           />
         </label>
-        <label>
-          {mode === 'reset' ? '新密码' : '密码'}
-          <input
-            type="password"
-            minLength={8}
-            maxLength={128}
-            required
-            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-            placeholder="至少 8 位"
-            value={password}
-            onChange={(e) => P(e.target.value)}
-          />
-        </label>
+        <PasswordInput
+          key={mode}
+          label={mode === 'reset' ? '新密码' : '密码'}
+          minLength={8}
+          maxLength={128}
+          required
+          autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+          placeholder="至少 8 位"
+          value={password}
+          onChange={(e) => P(e.target.value)}
+        />
         {mode === 'register' && s.invite && (
           <label>
             邀请码
@@ -332,7 +361,15 @@ export async function enablePush() {
     (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes }))
   await api('notifications', { subscription: sub.toJSON() })
 }
-export function Settings({ close, login }: { close: () => void; login: () => void }) {
+export function Settings({
+  close,
+  login,
+  design,
+}: {
+  close: () => void
+  login: () => void
+  design: () => void
+}) {
   const s = useWorkspace()
   const [tab, set] = useState('账户与设置'),
     [devices, D] = useState<Device[]>([]),
@@ -375,7 +412,7 @@ export function Settings({ close, login }: { close: () => void; login: () => voi
     close()
   }
   return (
-    <Modal title={tab} onClose={close}>
+    <Modal title={tab} className={tab === root ? 'settings-home' : 'settings-detail'} onClose={close}>
       {tab !== root && (
         <button className="text-btn" onClick={() => go(root)}>
           <ArrowLeft />
@@ -402,6 +439,8 @@ export function Settings({ close, login }: { close: () => void; login: () => voi
               {native && !serviceOrigin ? '连接电脑或云端' : '登录或注册'}
             </button>
           )}
+          <h3 className="settings-label">工作空间</h3>
+          {btn('外观与首页封面', <Palette />, design)}
           {s.account && !s.expired && (
             <>
               {guest > 0 &&
@@ -425,6 +464,7 @@ export function Settings({ close, login }: { close: () => void; login: () => voi
               )}
             </>
           )}
+          <h3 className="settings-label">数据与设备</h3>
           {btn('导出完整备份', <Download />, backup)}
           <small>个人备份不含协作空间和本机电子书。</small>
           {btn('从备份导入', <Upload />, async () => {
@@ -445,6 +485,7 @@ export function Settings({ close, login }: { close: () => void; login: () => voi
             : btn('安装到主屏幕', <Globe />)}
           {s.account && (
             <>
+              <h3 className="settings-label">账号操作</h3>
               {btn('退出登录', <LogOut />, async () => {
                 try {
                   if (confirm('退出后清除此设备上的已同步副本，云端保留。')) {
@@ -583,28 +624,22 @@ export function Settings({ close, login }: { close: () => void; login: () => voi
           }}
         >
           {tab === '注销账号' && <p className="warning">注销后将永久删除所有同步资料。请先导出备份。</p>}
-          <label>
-            当前密码
-            <input
-              type="password"
-              required
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => P(e.target.value)}
-            />
-          </label>
+          <PasswordInput
+            label="当前密码"
+            required
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => P(e.target.value)}
+          />
           {tab === '修改密码' && (
-            <label>
-              新密码
-              <input
-                type="password"
-                required
-                minLength={8}
-                autoComplete="new-password"
-                value={next}
-                onChange={(e) => N(e.target.value)}
-              />
-            </label>
+            <PasswordInput
+              label="新密码"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              value={next}
+              onChange={(e) => N(e.target.value)}
+            />
           )}
           {tab === '更换邮箱' && (
             <>

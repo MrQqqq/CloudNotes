@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Copy, ArrowLeft, ExternalLink } from 'lucide-react'
+import { Copy, ArrowLeft, ExternalLink, Eye, Clock3 } from 'lucide-react'
 import QRCode from 'qrcode'
 import { serviceOrigin } from './native'
 import {
@@ -54,12 +54,16 @@ export function PublicPage({ token }: { token: string }) {
             <img src="/logo.svg" alt="" />
             CloudNotes
           </a>
-          <span className="badge">只读分享</span>
+          <span className="badge">
+            <Eye />
+            只读分享
+          </span>
         </div>
         {data ? (
           <article>
             <h1>{data.body.title}</h1>
-            <p className="muted">
+            <p className="muted published-meta">
+              <Clock3 />
               发布于 {when(data.stamp)} · 有效至 {when(data.expires)}
             </p>
             <hr />

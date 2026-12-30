@@ -55,7 +55,7 @@ import {
   blank,
 } from './data'
 import { ShareDialog, History } from './share'
-import { Modal, Preview, errorMsg, SyncStatus, type EditTask } from './ui'
+import { DocumentTitle, Modal, Preview, errorMsg, SyncStatus, type EditTask } from './ui'
 import { exportDoc, chooseFile, imageFile, addPicture } from './files'
 export function unsupported(s: string) {
   return /<\/?(?!br\b)[a-z][^>\n]*>|<!--|\$\$|\[\^[^\]]+\]|^\s*:::\w+|^\s*~~~(?:mermaid|math)|^\s*\x60{3,}(?:mermaid|math)/im.test(
@@ -407,12 +407,13 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
     const { from, to, $from } = editor.state.selection
     return editor.state.doc.textBetween(from, to, ' ') || $from.parent.textContent
   }
-  const action = (text: string, icon: ReactNode, fn: () => unknown, active = false) => (
+  const action = (text: string, icon: ReactNode, fn: () => unknown, active?: boolean) => (
     <button
       key={text}
       className={'icon ' + (active ? 'active' : '')}
       title={text}
       aria-label={text}
+      aria-pressed={active}
       onMouseDown={(e) => e.preventDefault()}
       onClick={() => fn()}
     >
@@ -537,8 +538,12 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
           <button className="icon" onClick={back} aria-label="返回">
             <ArrowLeft />
           </button>
+          <span className="editor-name" title={visibleTitle(item)}>
+            {visibleTitle(item)}
+          </span>
           <SyncStatus login={login} />
           <button
+            aria-pressed={zen}
             className="icon focus-switch"
             aria-label={zen ? '退出专注' : '专注写作'}
             title={zen ? '退出专注 (F8)' : '专注写作 (F8)'}
@@ -562,7 +567,7 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
               <Columns2 />
             </button>
           )}
-          <div className="switch">
+          <div className="switch" role="group" aria-label="编辑模式">
             <button aria-pressed={!md} onClick={() => switchMode(false)}>
               普通
             </button>
@@ -610,9 +615,12 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
       </header>
       {!preview && !zen && (
         <div className="toolbar">
-          <div className="tool-scroll">{tools}</div>
+          <div className="tool-scroll" role="group" aria-label="格式与插入">
+            {tools}
+          </div>
           <button
             className="soft plan-btn"
+            aria-label="加入计划"
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => D('tasks')}
           >
@@ -642,20 +650,13 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
                 整理为文档
               </button>
             )}
-            <button onClick={() => D('outline')}>
+            <button className="outline-entry" onClick={() => D('outline')}>
               <Menu />
               目录
             </button>
           </div>
         </div>
-        <input
-          aria-label="文档标题"
-          className="page-input"
-          value={item.title}
-          onChange={(e) => update({ ...item, title: e.target.value })}
-          placeholder="添加标题"
-          maxLength={600}
-        />
+        <DocumentTitle label="文档标题" value={item.title} change={(title) => update({ ...item, title })} />
         {!!item.tags.length && (
           <div className="row wrap">
             {item.tags.map((t) => (
@@ -799,8 +800,14 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
       {dialog === 'link' && (
         <Modal title="插入链接" onClose={() => D('')}>
           <div className="stack">
-            <input placeholder="显示文字" value={label} onChange={(e) => K(e.target.value)} />
-            <input value={link} onChange={(e) => L(e.target.value)} placeholder="https://" />
+            <label>
+              显示文字
+              <input placeholder="链接名称" value={label} onChange={(e) => K(e.target.value)} />
+            </label>
+            <label>
+              链接地址
+              <input value={link} onChange={(e) => L(e.target.value)} placeholder="https://" />
+            </label>
             <button
               className="primary"
               onClick={() => {

@@ -33,7 +33,19 @@ def check_signature(part, start, total, info, resources, identifier):
     for i in range(pages):
         match(i, part[i*block:min(end, (i+1)*block)])
 
-def verify(app, mac):
+def ivar_offsets(part, segment, cpu):
+    # LC_SEGMENT_64 followed by section_64 records. Clang stores ivar
+    # offsets as 32-bit integers on arm64 and 64-bit integers on x86_64.
+    count, = struct.unpack_from("<I", part, segment + 64)
+    for i in range(count):
+        section = segment + 72 + i * 80
+        if part[section:section+16].rstrip(b"\0") == b"__objc_ivar":
+            size, start = struct.unpack_from("<QI", part, section + 40)
+            fmt = "<I" if cpu == 0x100000c else "<Q"
+            for offset, in struct.iter_unpack(fmt, part[start:start+size]):
+                yield offset
+
+def verify(app, mac, *, replacing=False):
     if not __debug__:
         raise RuntimeError("Verification requires Python without -O")
     root = app/"Contents" if mac else app
@@ -60,9 +72,12 @@ def verify(app, mac):
         assert (magic, arch, subtype, kind) == (0xfeedfacf, cpu, sub, 2)
         archs.add(cpu)
         commands = set()
+        offsets = []
         pos = 32
         for _ in range(ncmds):
             cmd, n = struct.unpack_from("<II", part, pos)
+            if cmd == 0x19:
+                offsets.extend(ivar_offsets(part, pos, cpu))
             if cmd == 0x1d:
                 start, total = struct.unpack_from("<II", part, pos+8)
                 check_signature(part, start, total, info, resources, details["CFBundleIdentifier"])
@@ -73,6 +88,9 @@ def verify(app, mac):
             commands.add(cmd)
             pos += n
         assert {0x1d, 0x32, 0x80000028} <= commands
+        if not replacing:
+            assert offsets, "Missing Objective-C ivar offsets"
+            assert min(offsets) >= 8, f"Objective-C ivar overlaps NSObject.isa on CPU {cpu:#x}"
     assert archs == {0x1000007, 0x100000c}
     print(details["CFBundleSupportedPlatforms"][0], "arm64 + x86_64, ad-hoc hashes and", len(sealed), "resources OK")
 

@@ -142,7 +142,7 @@ export function useRoom(room: string, account: string) {
   const assets = useRef<Item['assets']>({})
   const buffer = useRef<TeamBuffer | null>(null)
   const composing = useRef(false)
-  const title = useRef<HTMLInputElement>(null),
+  const title = useRef<HTMLTextAreaElement>(null),
     body = useRef<HTMLTextAreaElement>(null)
   const poke = useRef<(ms?: number) => void>(() => {})
   const key = draftPrefix(account) + room + ':' + tab

@@ -1,5 +1,5 @@
 .books-page {
-  max-width: 1080px;
+  max-width: 1100px;
   margin: auto;
 }
 .reading-banner {
@@ -7,12 +7,14 @@
   align-items: center;
   position: relative;
   overflow: hidden;
+  /* Don’t let focus restoration scroll the decorative wave into view. */
+  overflow: clip;
   gap: 34px;
   padding: 30px 6%;
   border: 1px solid #83b5a333;
-  border-radius: 20px;
-  background: linear-gradient(115deg, #f0f8ed, #dbf0e9 54%, #d4e9e4);
-  color: #1d4a42;
+  border-radius: var(--radius);
+  background: linear-gradient(110deg, #e7f7f3, #d5efea 60%, #b9e5df);
+  color: #16424a;
 }
 .reading-banner:after {
   content: '';
@@ -26,8 +28,8 @@
   transform: rotate(-9deg);
   pointer-events: none;
 }
-.reading-banner .art {
-  width: clamp(130px, 18vw, 222px);
+.reading-banner .reading-art {
+  width: clamp(190px, 26vw, 325px);
   margin-block: -28px;
   filter: drop-shadow(0 9px 10px #48694e20);
   z-index: 1;
@@ -37,7 +39,7 @@
   align-items: center;
   gap: 6px;
   font-size: 13px;
-  color: #467469;
+  color: #325f56;
 }
 .reading-banner h2 {
   margin: 9px 0 5px;
@@ -64,7 +66,7 @@
 .reading-banner button.primary,
 .reading-banner button.primary:hover {
   margin-top: 20px;
-  background: #236e60;
+  background: var(--button);
   padding: 10px 15px;
   box-shadow: 0 4px 10px #31624e1a;
 }
@@ -99,6 +101,13 @@
 .book-grid article {
   position: relative;
   min-width: 0;
+}
+.book-grid article:focus-within,
+.book-grid article:hover {
+  border-color: var(--accent);
+}
+.novel-card {
+  border-radius: inherit;
 }
 .book-grid article > .icon {
   position: absolute;
@@ -195,7 +204,7 @@
   margin: 12px 0 8px;
 }
 .book-bar i {
-  background: var(--accent);
+  background: var(--success);
   height: 100%;
   display: block;
 }
@@ -244,6 +253,10 @@
   --letters: #1b2434;
 }
 dialog.reader {
+  --reader-gutter: clamp(21px, 5vw, 44px);
+  --reader-edge: max(var(--reader-gutter), calc((100% - 780px) / 2 + var(--reader-gutter)));
+  --reader-left: max(var(--reader-edge), env(safe-area-inset-left));
+  --reader-right: max(var(--reader-edge), env(safe-area-inset-right));
   padding: 0;
   border: 0;
   position: fixed;
@@ -262,48 +275,112 @@ dialog.reader[open] {
   display: flex;
   flex-direction: column;
 }
-.reader > header,
+/* The two small margins never resize, so showing the tools cannot repaginate text. */
+.reader > .reader-chapter,
 .reader > footer {
   flex: none;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px max(14px, calc((100% - 860px) / 2));
+  margin: 0;
+  padding-inline: var(--reader-left) var(--reader-right);
+  font:
+    400 12px/1.4 -apple-system,
+    BlinkMacSystemFont,
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.02em;
   color: inherit;
-  font-size: 14px;
+  opacity: 0.7;
+  user-select: none;
+  -webkit-user-select: none;
 }
-.reader > header {
-  padding-top: calc(10px + env(safe-area-inset-top));
+.reader > .reader-chapter {
+  padding-top: env(safe-area-inset-top);
 }
-.reader > header .icon {
+.reader-chapter button,
+.reader-progress {
+  display: block;
   color: inherit;
-}
-.reader > header strong {
-  flex: 1;
+  font: inherit;
+  letter-spacing: inherit;
+  height: 38px;
+  max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .reader > footer {
+  padding-bottom: env(safe-area-inset-bottom);
+  display: flex;
+  align-items: center;
   justify-content: space-between;
-  padding-bottom: calc(10px + env(safe-area-inset-bottom));
-  border-top: 1px solid #89847e29;
-}
-.reader > footer button {
   font-variant-numeric: tabular-nums;
-  gap: 2px;
-  min-height: 38px;
-  font-size: 13px;
+}
+.reader-progress {
+  min-width: 48px;
+  text-align: right;
+}
+.reader > header {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 2;
+  background: var(--sheet);
+  box-shadow:
+    0 1px 0 #89847e29,
+    0 5px 18px #2019100b;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: calc(6px + env(safe-area-inset-top)) calc(var(--reader-right) - 11px) 6px
+    calc(var(--reader-left) - 11px);
+  color: inherit;
+  font-size: 14px;
+  transform: translateY(-100%);
+}
+.reader > header .icon {
+  color: inherit;
+  width: 44px;
+  height: 44px;
+  flex: none;
+}
+.reader > header strong {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .reader > header button[aria-pressed='true'] {
   background: var(--soft);
   color: var(--accent);
 }
-.reader > .book-bar {
-  margin: 0;
-  flex: none;
-  height: 2px;
-  background: #89847e29;
+.reader-detail {
+  transform: translateY(8px);
+}
+.reader > header,
+.reader-detail {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    transform 180ms ease-out,
+    opacity 150ms ease,
+    visibility 0s 180ms;
+}
+.reader.tools-open > header,
+.reader.tools-open .reader-detail {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+  pointer-events: auto;
+  transition-delay: 0s;
+}
+.reader.tools-open > .reader-chapter {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reader > header,
+  .reader-detail {
+    transition: none;
+  }
 }
 .reader-stage {
   position: relative;
@@ -312,11 +389,6 @@ dialog.reader[open] {
   overflow: hidden;
   isolation: isolate;
   background: var(--sheet);
-}
-.reader-percent {
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  opacity: 0.78;
 }
 .reader-scroll {
   position: absolute;
@@ -331,8 +403,7 @@ dialog.reader[open] {
 }
 .reader-leaf {
   margin: auto;
-  max-width: 780px;
-  padding: clamp(28px, 5vw, 60px) clamp(21px, 5vw, 44px);
+  padding: 6px var(--reader-right) 10px var(--reader-left);
 }
 .reader-scroll.paged {
   overflow: hidden;
@@ -340,7 +411,7 @@ dialog.reader[open] {
 }
 .paged .reader-leaf {
   height: 100%;
-  padding-block: clamp(10px, 3dvh, 32px) clamp(6px, 1.5dvh, 16px);
+  padding-block: 6px 0;
 }
 .paged .reader-window {
   height: 100%;
@@ -352,9 +423,6 @@ dialog.reader[open] {
   column-count: 1;
   column-fill: auto;
   column-gap: 0;
-}
-.paged h1 {
-  break-after: avoid-column;
 }
 .paged p {
   widows: 1;
@@ -371,9 +439,8 @@ dialog.reader[open] {
   overflow-wrap: anywhere;
   user-select: text;
 }
-.reader-scroll h1 {
-  font-size: 1.35em;
-  margin-bottom: 1.4em;
+.reader-scroll p:first-child {
+  margin-top: 0;
 }
 .reader-scroll p {
   text-indent: 2em;
@@ -566,17 +633,12 @@ dialog.reader[open] {
     font-size: 13px;
     margin-top: 14px;
   }
-  .reading-banner .art {
+  .reading-banner .reading-art {
     margin-inline: -15px -9px;
     width: 31%;
   }
-  .reader > header,
-  .reader > footer {
-    gap: 4px;
-    padding-inline: 9px;
-  }
-  .reader > footer button {
-    font-size: 12px;
+  .reader > header {
+    gap: 2px;
   }
   .book-grid {
     gap: 12px;

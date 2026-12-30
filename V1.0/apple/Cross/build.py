@@ -5,6 +5,7 @@ import shutil
 import struct
 import subprocess
 import tempfile
+from verify import verify
 
 ROOT = Path(__file__).resolve().parents[1]
 TOOLS = Path(os.getenv("CN_APPLE_TOOLS", ROOT.parents[1]/"toolchain"/"apple"))
@@ -95,9 +96,26 @@ def build(name, folder):
         shutil.copy2(image, resources)
     run(RC, "sign", app)
     # Verify ad-hoc CodeDirectory hashes separately (there is no CMS certificate).
-    from verify import verify
     verify(app, mac)
     return app
+
+def publish(source, final, mac):
+    # Windows can deny renaming a signed .app directory while its contents
+    # remain copyable. Only replace previously verified build outputs.
+    if final.resolve() != final or final.parent.parent != OUTPUT:
+        raise ValueError("Unexpected build path")
+    stale = []
+    if final.exists():
+        if any(f.is_symlink() or f.resolve() != f for f in final.rglob("*")):
+            raise ValueError("Unexpected link in app bundle")
+        # Check the old bundle's integrity even when replacing a build
+        # that predates the NSObject layout fix. New bundles must pass both.
+        verify(final, mac, replacing=True)
+        stale = [f for f in final.rglob("*") if f.is_file() and not (source/f.relative_to(final)).exists()]
+    shutil.copytree(source, final, dirs_exist_ok=True)
+    for file in stale:
+        file.unlink()
+    verify(final, mac)
 
 if __name__ == "__main__":
     OUTPUT.mkdir(exist_ok=True)
@@ -105,10 +123,5 @@ if __name__ == "__main__":
         for name in ["Mac", "iOS"]:
             source = build(name, Path(work)/name)
             final = OUTPUT/name/"CloudNotes.app"
-            final.parent.mkdir(exist_ok=True)
-            if final.exists():
-                if final.is_symlink() or final.resolve().parent != (OUTPUT/name).resolve():
-                    raise ValueError("Unexpected build path")
-                final.rename(Path(work)/(name+"-previous.app"))
-            source.rename(final)
+            publish(source, final, name == "Mac")
             print(final)

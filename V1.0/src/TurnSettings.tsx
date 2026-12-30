@@ -52,7 +52,7 @@ export function TurnSettings({ settings: s }: { settings: ReturnType<typeof useT
             )
           })}
         </div>
-        <small>{modes[s.mode].hint}</small>
+        <small>{modes[s.mode].hint}轻点正文中央显示或收起工具栏。</small>
         {(s.mode === 'horizontal' || s.mode === 'vertical') && (
           <label className="turn-tap">
             <input type="checkbox" checked={s.alsoTap} onChange={(e) => s.changeTap(e.target.checked)} />

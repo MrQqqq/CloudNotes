@@ -3,6 +3,7 @@ import { resolve, relative, join, basename } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { zipSync, strToU8 } from 'fflate'
+import { manualFiles } from './manual.mjs'
 
 const cwd = process.cwd()
 const output = resolve(process.env.XY_OUTPUT || '../output')
@@ -67,8 +68,9 @@ for (const [name, info] of Object.entries(lock.packages)) {
 }
 writeFileSync(join(stage, 'THIRD-PARTY-NOTICES.txt'), notices.join('\n\n----\n\n'))
 const checks = []
+const manual = manualFiles()
 function pack(name, base, paths, extra = {}) {
-  const files = { ...extra }
+  const files = { ...manual, ...extra }
   const add = (file) => {
     const key = relative(base, file).replaceAll('\\', '/')
     if (
@@ -141,6 +143,7 @@ if (process.platform === 'win32' && process.arch === 'x64') {
   }
   copy('启动CloudNotes.cmd')
   pack('Windows-x64免安装版', stage, [...common, '启动CloudNotes.cmd'], {
+    'CloudNotes.ico': readFileSync('dist/favicon.ico'),
     'runtime/node.exe': readFileSync(process.execPath),
     'runtime/LICENSE.txt': readFileSync(file),
   })

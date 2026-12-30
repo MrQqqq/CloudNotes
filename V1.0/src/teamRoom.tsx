@@ -28,7 +28,7 @@ import { TableKit } from '@tiptap/extension-table'
 import Image from '@tiptap/extension-image'
 import Placeholder from '@tiptap/extension-placeholder'
 import { blank, put, notify } from './data'
-import { Preview } from './ui'
+import { DocumentTitle, Preview } from './ui'
 import { exportDoc } from './files'
 import { unsupported } from './editor'
 import { useRoom, roles, canWrite, type Location, type Section, type Session } from './teamClient'
@@ -287,7 +287,7 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
               {roles[info.role]}
             </span>
             {write ? (
-              <div className="switch">
+              <div className="switch" role="group" aria-label="协作编辑模式">
                 {['普通', 'Markdown', '预览'].map((m) => (
                   <button
                     key={m}
@@ -317,14 +317,11 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
             )}
           </div>
           {write ? (
-            <input
-              className="room-title"
-              aria-label="协作文档标题"
+            <DocumentTitle
+              label="协作文档标题"
               ref={s.title}
-              maxLength={600}
               value={doc.title}
-              placeholder="添加标题"
-              onChange={(e) => s.edit({ title: e.target.value })}
+              change={(title) => s.edit({ title })}
             />
           ) : (
             <h1>{doc.title || '未命名'}</h1>
@@ -369,7 +366,7 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
         </main>
         {show && <button className="team-shade" aria-label="收起协作面板" onClick={() => S(false)} />}
         <aside className={'team-side surface ' + (show ? 'expanded' : '')}>
-          <nav>
+          <nav aria-label="协作工具">
             {panels.map(([v, label, Icon]) => (
               <button key={v} aria-pressed={section === v && show} onClick={() => open(v)}>
                 <Icon />

@@ -17,7 +17,7 @@
 .team-onboard,
 .team-hub,
 .assigned:not(.compact) {
-  max-width: 1110px;
+  max-width: 1100px;
   margin-inline: auto;
 }
 .team-hero {
@@ -25,17 +25,17 @@
   position: relative;
   align-items: center;
   justify-content: space-between;
-  padding: clamp(28px, 4.2vw, 72px);
+  padding: clamp(26px, 3.4vw, 48px);
   gap: 20px;
-  border-radius: 23px;
+  border-radius: var(--radius);
   overflow: hidden;
   background: linear-gradient(120deg, var(--soft), var(--active) 54%, var(--paper));
   border: 1px solid var(--line);
 }
-.team-hero .art {
-  width: 31%;
-  max-width: 266px;
-  filter: drop-shadow(0 24px 18px #32489512);
+.team-hero .team-art {
+  width: 36%;
+  max-width: 328px;
+  filter: drop-shadow(0 12px 16px #163f4912);
 }
 .team-kicker,
 .team-panel h3,
@@ -58,7 +58,7 @@
   width: 17px;
 }
 .team-hero h1 {
-  font-size: clamp(26px, 2.7vw, 40px);
+  font-size: clamp(24px, 2.3vw, 34px);
   margin: 21px 0 12px;
 }
 .team-hero p,
@@ -100,12 +100,12 @@
 .team-features section:nth-child(2) > svg,
 .team-stats .surface:nth-child(2) span {
   background: #21b09218;
-  color: #23a384;
+  color: var(--success);
 }
 .team-features section:nth-child(3) > svg,
 .team-stats .surface:nth-child(3) span {
   background: #ff9b321a;
-  color: #db8b30;
+  color: var(--gold);
 }
 .team-features h3 {
   margin: 12px 0 7px;
@@ -348,7 +348,6 @@
   min-height: calc(100dvh - var(--head) - var(--inset) * 2);
   min-width: 0;
 }
-.team-paper input.room-title:not([type='checkbox'], [type='range']),
 .team-paper h1 {
   font-size: 32px;
   font-weight: 650;
@@ -477,14 +476,46 @@
   gap: 10px;
 }
 .work-filters {
-  display: flex;
-  gap: 5px;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
   margin: 17px 0;
 }
 .work-filters button {
-  font-size: 12px;
-  padding: 5px 9px;
+  font-size: 13px;
+  padding: 6px;
+}
+dialog.team-task-dialog {
+  width: min(468px, 96vw);
+  max-height: 94dvh;
+}
+.team-task-dialog form > label {
+  min-width: 0;
+}
+.team-task-dialog form > .row > button {
+  min-height: 38px;
+}
+.team-task-dialog form > label select {
+  min-height: 44px;
+}
+@media (min-width: 840px) {
+  .team-task-dialog:has(.calendar-picker) {
+    width: min(872px, 96vw);
+  }
+  .team-task-dialog form:has(.calendar-picker) {
+    display: grid;
+    grid-template-columns: minmax(0, 0.93fr) minmax(0, 1.07fr);
+    align-items: start;
+    column-gap: 24px;
+  }
+  .team-task-dialog form > :not(.calendar-picker) {
+    grid-column: 1;
+  }
+  .team-task-dialog form > .calendar-picker {
+    grid-column: 2;
+    grid-row: 1 / span 6;
+    background: var(--bg);
+  }
 }
 .team-blank {
   padding: 32px 0;
@@ -769,7 +800,7 @@
   .team-hero p {
     font-size: 14px;
   }
-  .team-hero .art {
+  .team-hero .team-art {
     position: absolute;
     top: 23px;
     right: 14px;
@@ -849,7 +880,6 @@
     padding: 16px 17px;
     min-height: calc(100dvh - 114px);
   }
-  .team-paper input.room-title:not([type='checkbox'], [type='range']),
   .team-paper h1 {
     font-size: 25px;
     margin: 16px 0 11px;
@@ -901,7 +931,7 @@
   .paper-meta .team-kicker svg {
     display: none;
   }
-  .team-hero .art {
+  .team-hero .team-art {
     right: 6px;
     top: 30px;
     width: 25%;

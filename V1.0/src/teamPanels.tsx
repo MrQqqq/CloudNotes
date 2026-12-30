@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { iso, when, notify } from './data'
 import { Modal, Submit, Preview, errorMsg } from './ui'
+import { DueField } from './DateControls'
 import type { Content } from './teamSync'
 import { roles, canWrite, steps, late, orderWork, type Work, type Session, type Role } from './teamClient'
 import { Progress, WorkIcon } from './teamHub'
@@ -29,7 +30,7 @@ function TaskForm({ s, item, close }: { s: Session; item?: Work; close: () => vo
   const [status, S] = useState<Work['status']>(item?.status || 'todo')
   const members = s.info.members.filter((m) => !m.pending && canWrite(m.role))
   return (
-    <Modal title={item ? '编辑团队任务' : '新建团队任务'} onClose={close}>
+    <Modal title={item ? '编辑团队任务' : '新建团队任务'} onClose={close} className="team-task-dialog">
       <Submit
         label={item ? '保存任务' : '创建任务'}
         action={async () => {
@@ -69,22 +70,17 @@ function TaskForm({ s, item, close }: { s: Session; item?: Work; close: () => vo
             ))}
           </select>
         </label>
-        <div className="fields">
-          <label>
-            截止日期
-            <input type="date" value={due} onChange={(e) => D(e.target.value)} />
-          </label>
-          <label>
-            任务状态
-            <select value={status} onChange={(e) => S(e.target.value as Work['status'])}>
-              {Object.entries(steps).map(([v, label]) => (
-                <option key={v} value={v}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
+        <DueField value={due} change={D} />
+        <label>
+          任务状态
+          <select value={status} onChange={(e) => S(e.target.value as Work['status'])}>
+            {Object.entries(steps).map(([v, label]) => (
+              <option key={v} value={v}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
         <div className="row wrap">
           <button type="button" className="chip" onClick={() => A(s.account)}>
             分配给我
@@ -156,7 +152,7 @@ export function Tasks({ s, selected }: { s: Session; selected?: string }) {
         )}
       </div>
       <Progress tasks={tasks} />
-      <div className="work-filters">
+      <div className="work-filters" role="group" aria-label="筛选团队任务">
         {['全部', '分给我', '已逾期', ...Object.values(steps)].map((v) => (
           <button key={v} className="chip" aria-pressed={filter === v} onClick={() => F(v)}>
             {v}
