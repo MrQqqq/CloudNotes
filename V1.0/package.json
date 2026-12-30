@@ -4,6 +4,7 @@
   "description": "CloudNotes · 个人文档与计划",
   "scripts": {
     "start": "node --env-file-if-exists=.env server/index.mjs",
+    "build:apple": "tsc --noEmit && node scripts/apple.mjs",
     "pack:release": "node scripts/package.mjs",
     "build": "tsc --noEmit && vite build && node scripts/shell.mjs",
     "dev": "vite",

@@ -1,0 +1,366 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 56;
+	objects = {
+		A64FF6F351A80293EBDC3467 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.objc;
+			path = Sources/Browser.m;
+			sourceTree = "<group>";
+		};
+		954A9605698647887B0A5692 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.objc;
+			path = Sources/Transport.m;
+			sourceTree = "<group>";
+		};
+		EEBA0F7E0D15D7B6A92E5BF7 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.h;
+			path = Sources/Browser.h;
+			sourceTree = "<group>";
+		};
+		763FC0DD27D33EBEA9F26B26 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.h;
+			path = Sources/Host.h;
+			sourceTree = "<group>";
+		};
+		915A80E9B592E835A1CEEF95 = {
+			isa = PBXFileReference;
+			lastKnownFileType = folder;
+			path = Generated/Web;
+			sourceTree = "<group>";
+		};
+		3646A96AA53D2648B169229D = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.objc;
+			path = Sources/Mac.m;
+			sourceTree = "<group>";
+		};
+		6D016288671FE2FF34FD2CBA = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.icns;
+			path = Generated/Icons/CloudNotes.icns;
+			sourceTree = "<group>";
+		};
+		F7DCB165856B09357AEAF495 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = "Resources/Mac-Info.plist";
+			sourceTree = "<group>";
+		};
+		01B098BA115F2E0CC03D57BD = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = CloudNotes.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		3860B0770B0CA29A5EE2FE8E = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings = {
+				PRODUCT_NAME = CloudNotes;
+				PRODUCT_BUNDLE_IDENTIFIER = app.cloudnotes.personal;
+				INFOPLIST_FILE = "Resources/Mac-Info.plist";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				GCC_PREPROCESSOR_DEFINITIONS = "CN_MAC=1";
+				OTHER_LDFLAGS = "-framework Foundation -framework WebKit -framework AppKit";
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+			};
+		};
+		E9D7AD3B2B077A713128E481 = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings = {
+				PRODUCT_NAME = CloudNotes;
+				PRODUCT_BUNDLE_IDENTIFIER = app.cloudnotes.personal;
+				INFOPLIST_FILE = "Resources/Mac-Info.plist";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				SDKROOT = macosx;
+				SUPPORTED_PLATFORMS = macosx;
+				GCC_PREPROCESSOR_DEFINITIONS = "CN_MAC=1";
+				OTHER_LDFLAGS = "-framework Foundation -framework WebKit -framework AppKit";
+				MACOSX_DEPLOYMENT_TARGET = 13.0;
+			};
+		};
+		EA3B50266ADA0471806C4B32 = {
+			isa = XCConfigurationList;
+			defaultConfigurationName = Release;
+			defaultConfigurationIsVisible = 0;
+			buildConfigurations = ( 3860B0770B0CA29A5EE2FE8E, E9D7AD3B2B077A713128E481 );
+		};
+		E1DE6437B7B926198FBBAC74 = {
+			isa = PBXBuildFile;
+			fileRef = A64FF6F351A80293EBDC3467;
+		};
+		08F5AEBDBA580641F88D7846 = {
+			isa = PBXBuildFile;
+			fileRef = 954A9605698647887B0A5692;
+		};
+		2AACAE95923EA874F6C67575 = {
+			isa = PBXBuildFile;
+			fileRef = 3646A96AA53D2648B169229D;
+		};
+		4441F9C6A44ECFF947BE2A02 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ( E1DE6437B7B926198FBBAC74, 08F5AEBDBA580641F88D7846, 2AACAE95923EA874F6C67575 );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1C38C86ADFF598CC727475B1 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (  );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		596289A5428FA6E9C4CA16A0 = {
+			isa = PBXBuildFile;
+			fileRef = 915A80E9B592E835A1CEEF95;
+		};
+		D1A563860FFEB9F62CFA9136 = {
+			isa = PBXBuildFile;
+			fileRef = 6D016288671FE2FF34FD2CBA;
+		};
+		734D8EC69289C37A7EEC2E8A = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ( 596289A5428FA6E9C4CA16A0, D1A563860FFEB9F62CFA9136 );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9C7AD730AEA7B1072F77B3ED = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = EA3B50266ADA0471806C4B32;
+			buildPhases = ( 4441F9C6A44ECFF947BE2A02, 1C38C86ADFF598CC727475B1, 734D8EC69289C37A7EEC2E8A );
+			buildRules = (  );
+			dependencies = (  );
+			name = "CloudNotes-Mac";
+			productName = CloudNotes;
+			productReference = 01B098BA115F2E0CC03D57BD;
+			productType = "com.apple.product-type.application";
+		};
+		A2C156D81EF8FEFB6F408070 = {
+			isa = PBXFileReference;
+			lastKnownFileType = sourcecode.c.objc;
+			path = Sources/iOS.m;
+			sourceTree = "<group>";
+		};
+		B4DE108F096593A7C85E6436 = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.png;
+			path = Generated/Icons/Icon120.png;
+			sourceTree = "<group>";
+		};
+		0D2521235B1F28345F22FA61 = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.png;
+			path = Generated/Icons/Icon152.png;
+			sourceTree = "<group>";
+		};
+		21E0197597188D74F3690B12 = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.png;
+			path = Generated/Icons/Icon167.png;
+			sourceTree = "<group>";
+		};
+		2459CC7AEF38D0CA4DBE6FDA = {
+			isa = PBXFileReference;
+			lastKnownFileType = image.png;
+			path = Generated/Icons/Icon180.png;
+			sourceTree = "<group>";
+		};
+		073AD4FD2285EA1DBBBE27D4 = {
+			isa = PBXFileReference;
+			lastKnownFileType = text.plist.xml;
+			path = "Resources/iOS-Info.plist";
+			sourceTree = "<group>";
+		};
+		3293507C45B18FDE8CC0ACC9 = {
+			isa = PBXFileReference;
+			explicitFileType = wrapper.application;
+			includeInIndex = 0;
+			path = CloudNotes.app;
+			sourceTree = BUILT_PRODUCTS_DIR;
+		};
+		922F27E1A13F91EFADD71D93 = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings = {
+				PRODUCT_NAME = CloudNotes;
+				PRODUCT_BUNDLE_IDENTIFIER = app.cloudnotes.personal;
+				INFOPLIST_FILE = "Resources/iOS-Info.plist";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				SDKROOT = iphonesimulator;
+				SUPPORTED_PLATFORMS = iphonesimulator;
+				GCC_PREPROCESSOR_DEFINITIONS = "CN_MAC=0";
+				OTHER_LDFLAGS = "-framework Foundation -framework WebKit -framework UIKit";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SUPPORTS_MACCATALYST = NO;
+			};
+		};
+		0733FCB724A242CAE9F22B6A = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings = {
+				PRODUCT_NAME = CloudNotes;
+				PRODUCT_BUNDLE_IDENTIFIER = app.cloudnotes.personal;
+				INFOPLIST_FILE = "Resources/iOS-Info.plist";
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Manual;
+				SDKROOT = iphonesimulator;
+				SUPPORTED_PLATFORMS = iphonesimulator;
+				GCC_PREPROCESSOR_DEFINITIONS = "CN_MAC=0";
+				OTHER_LDFLAGS = "-framework Foundation -framework WebKit -framework UIKit";
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				SUPPORTS_MACCATALYST = NO;
+			};
+		};
+		E976B5D1C21131F5F4ABC02A = {
+			isa = XCConfigurationList;
+			defaultConfigurationName = Release;
+			defaultConfigurationIsVisible = 0;
+			buildConfigurations = ( 922F27E1A13F91EFADD71D93, 0733FCB724A242CAE9F22B6A );
+		};
+		9600A9CD982317C1ACEF599B = {
+			isa = PBXBuildFile;
+			fileRef = A64FF6F351A80293EBDC3467;
+		};
+		1230304F251B93B5C415B3F4 = {
+			isa = PBXBuildFile;
+			fileRef = 954A9605698647887B0A5692;
+		};
+		4820DF29B05825D1E6044085 = {
+			isa = PBXBuildFile;
+			fileRef = A2C156D81EF8FEFB6F408070;
+		};
+		EFFAF7A9B7F500271F77DCFA = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ( 9600A9CD982317C1ACEF599B, 1230304F251B93B5C415B3F4, 4820DF29B05825D1E6044085 );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		E5E97FB9D3D53ACDCF997865 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (  );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A0F67FC625D311669F1A9A0B = {
+			isa = PBXBuildFile;
+			fileRef = 915A80E9B592E835A1CEEF95;
+		};
+		AAC7E1217D4CE8ED268DF4FA = {
+			isa = PBXBuildFile;
+			fileRef = B4DE108F096593A7C85E6436;
+		};
+		2CC04AA852DD14834B8D5C07 = {
+			isa = PBXBuildFile;
+			fileRef = 0D2521235B1F28345F22FA61;
+		};
+		146DE1C43209049B90DEA02E = {
+			isa = PBXBuildFile;
+			fileRef = 21E0197597188D74F3690B12;
+		};
+		36F5E47320A805C66AB05363 = {
+			isa = PBXBuildFile;
+			fileRef = 2459CC7AEF38D0CA4DBE6FDA;
+		};
+		D075CAF28E0F75D3C77F1A1F = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ( A0F67FC625D311669F1A9A0B, AAC7E1217D4CE8ED268DF4FA, 2CC04AA852DD14834B8D5C07, 146DE1C43209049B90DEA02E, 36F5E47320A805C66AB05363 );
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D6622A63D1096901512E440E = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E976B5D1C21131F5F4ABC02A;
+			buildPhases = ( EFFAF7A9B7F500271F77DCFA, E5E97FB9D3D53ACDCF997865, D075CAF28E0F75D3C77F1A1F );
+			buildRules = (  );
+			dependencies = (  );
+			name = "CloudNotes-iOS";
+			productName = CloudNotes;
+			productReference = 3293507C45B18FDE8CC0ACC9;
+			productType = "com.apple.product-type.application";
+		};
+		FE0A091FDBFB3E9C31B7A1BD = {
+			isa = PBXGroup;
+			name = Products;
+			children = ( 01B098BA115F2E0CC03D57BD, 3293507C45B18FDE8CC0ACC9 );
+			sourceTree = "<group>";
+		};
+		2EB56BE3C2D93CDAB0C52E67 = {
+			isa = PBXGroup;
+			name = Sources;
+			children = ( A64FF6F351A80293EBDC3467, 954A9605698647887B0A5692, EEBA0F7E0D15D7B6A92E5BF7, 763FC0DD27D33EBEA9F26B26, 3646A96AA53D2648B169229D, A2C156D81EF8FEFB6F408070 );
+			sourceTree = "<group>";
+		};
+		87DF60DE337FB58864343E39 = {
+			isa = PBXGroup;
+			name = Resources;
+			children = ( 915A80E9B592E835A1CEEF95, 6D016288671FE2FF34FD2CBA, F7DCB165856B09357AEAF495, B4DE108F096593A7C85E6436, 0D2521235B1F28345F22FA61, 21E0197597188D74F3690B12, 2459CC7AEF38D0CA4DBE6FDA, 073AD4FD2285EA1DBBBE27D4 );
+			sourceTree = "<group>";
+		};
+		B28B7AF69320201D1CF206EB = {
+			isa = PBXGroup;
+			children = ( 2EB56BE3C2D93CDAB0C52E67, 87DF60DE337FB58864343E39, FE0A091FDBFB3E9C31B7A1BD );
+			sourceTree = "<group>";
+		};
+		89E1FD6268CC0F221A2BE178 = {
+			isa = XCBuildConfiguration;
+			name = Debug;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_MODULES = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+			};
+		};
+		E6DE6C99132752C914FEF632 = {
+			isa = XCBuildConfiguration;
+			name = Release;
+			buildSettings = {
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_MODULES = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu17;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_OPTIMIZATION_LEVEL = s;
+				ONLY_ACTIVE_ARCH = NO;
+			};
+		};
+		640DC9EFD529235A8D9E2727 = {
+			isa = XCConfigurationList;
+			defaultConfigurationName = Release;
+			defaultConfigurationIsVisible = 0;
+			buildConfigurations = ( 89E1FD6268CC0F221A2BE178, E6DE6C99132752C914FEF632 );
+		};
+		633579642D79D259F3001E4F = {
+			isa = PBXProject;
+			attributes = {
+				LastUpgradeCheck = 1600;
+			};
+			buildConfigurationList = 640DC9EFD529235A8D9E2727;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = "zh-Hans";
+			hasScannedForEncodings = 0;
+			knownRegions = ( en, Base, zh-Hans );
+			mainGroup = B28B7AF69320201D1CF206EB;
+			productRefGroup = FE0A091FDBFB3E9C31B7A1BD;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = ( 9C7AD730AEA7B1072F77B3ED, D6622A63D1096901512E440E );
+		};
+	};
+	rootObject = 633579642D79D259F3001E4F;
+}

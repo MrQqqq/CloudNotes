@@ -100,7 +100,7 @@ export function ShareLink({ value }: { value: Share }) {
           <ExternalLink />
         </a>
       </div>
-      {['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) ? (
+      {['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname) ? (
         <p className="warning">当前链接仅限本机打开。其他设备需要可访问的服务地址。</p>
       ) : (
         <div className="row">

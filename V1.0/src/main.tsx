@@ -67,7 +67,7 @@ import { Writer, DeleteDialog, Organize } from './editor'
 import { Planner, Reminders, TaskDialog, type TaskEditor, pairs, onDay, overdue } from './plans'
 import { PublicPage } from './share'
 import './style.css'
-import { native } from './native'
+import { native, platform } from './native'
 import { Welcome, Templates, Gallery, Overview, useDesign, DesignPanel, Artwork } from './desk'
 import './workspace.css'
 import { Assigned, TeamHub, CreateRoom } from './teamHub'
@@ -75,6 +75,8 @@ import { useTeam, type Location as TeamLocation } from './teamClient'
 import { TeamRoom } from './teamRoom'
 import './collaboration.css'
 import { Books } from './books'
+
+const modifier = platform === 'macOS' || platform === 'iPadOS' || platform === 'iOS' ? '⌘' : 'Ctrl'
 
 function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => void }) {
   const [mode, modeTo] = useState<'memo' | 'md' | 'task'>('memo')
@@ -303,7 +305,7 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
           )}
         </div>
         <div className="row">
-          <small className="hot">{isTask ? 'Enter' : 'Ctrl + Enter'}</small>
+          <small className="hot">{isTask ? 'Enter' : modifier + ' + Enter'}</small>
           <button className="primary" disabled={loading || !text.trim()} onClick={submit}>
             {isTask ? '添加' : mode === 'md' ? '继续写' : '记录'} <SendHorizontal />
           </button>
@@ -686,7 +688,7 @@ function Workspace() {
         </button>
         <button className="side-search" onClick={() => D('search')}>
           <Search />
-          搜索<kbd>Ctrl K</kbd>
+          搜索<kbd>{modifier} K</kbd>
         </button>
         <nav>
           {navButtons()}
@@ -1319,7 +1321,7 @@ else {
     root.render(
       <main className="published">
         <h1>暂时无法使用本机存储</h1>
-        <p>请在允许网站保存数据的普通浏览器窗口中打开。{e.message}</p>
+        <p>{native ? '请检查设备存储空间并重新打开应用。' : '请在允许网站保存数据的普通浏览器窗口中打开。'}{e.message}</p>
         <button onClick={() => location.reload()}>重试</button>
       </main>,
     ),

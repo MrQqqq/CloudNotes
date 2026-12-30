@@ -1,4 +1,7 @@
-/** Only the bundled Android renderer exposes this interface. No arbitrary web pages run in it. */
+/** Native hosts load only bundled assets. Both keep the session outside the renderer. */
+type AppleHost = { platform: 'macOS' | 'iOS' | 'iPadOS'; origin: string }
+type AppleReply = { status: number; json: string }
+type AppleHandler = { postMessage(body: Record<string, unknown>): Promise<AppleReply> }
 interface AndroidBridge {
   server(): string
   connect(id: number, origin: string): void
@@ -11,18 +14,30 @@ interface AndroidBridge {
 declare global {
   interface Window {
     CloudNotesNative?: AndroidBridge
+    CloudNotesApple?: AppleHost
+    webkit?: { messageHandlers?: { cloudNotes?: AppleHandler } }
     cloudNotesResponse?: (id: number, status: number, json: string) => void
     cloudNotesBack?: () => boolean
   }
 }
-export const native = (typeof window !== 'undefined' && window.CloudNotesNative) || undefined
+const android = typeof window !== 'undefined' ? window.CloudNotesNative : undefined
+const apple =
+  typeof window !== 'undefined' && window.webkit?.messageHandlers?.cloudNotes
+    ? window.CloudNotesApple
+    : undefined
+export const native = android || apple
+export const platform = apple?.platform || (android ? 'Android' : '')
 export const serviceOrigin =
-  native?.server() || (typeof location === 'undefined' || native ? '' : location.origin)
+  apple?.origin || android?.server() || (typeof location === 'undefined' || native ? '' : location.origin)
 export const serviceHost = serviceOrigin ? new URL(serviceOrigin).host : '未连接同步服务'
 type Reply = { status: number; data: any }
 const callbacks = new Map<number, (result: Reply) => void>()
 let requestId = 0
-if (native) {
+async function appleMessage(action: string, fields: Record<string, unknown> = {}): Promise<Reply> {
+  const response = await window.webkit!.messageHandlers!.cloudNotes!.postMessage({ action, ...fields })
+  return { status: response.status, data: JSON.parse(response.json) }
+}
+if (android) {
   window.cloudNotesResponse = (id, status, json) => {
     const done = callbacks.get(id)
     if (!done) return
@@ -55,7 +70,9 @@ function send(start: (id: number) => void) {
   })
 }
 export async function selectServer(value: string) {
-  const result = await send((id) => native!.connect(id, value.trim()))
+  const result = apple
+    ? await appleMessage('connect', { origin: value.trim() })
+    : await send((id) => android!.connect(id, value.trim()))
   if (result.status !== 200) throw Error(result.data.error || '无法连接 CloudNotes 服务')
 }
 export function mobileRequest(path: string, body?: unknown, account?: string): Promise<Reply> {
@@ -64,20 +81,27 @@ export function mobileRequest(path: string, body?: unknown, account?: string): P
       status: 200,
       data: { account: null, verify: false, invite: false, vapid: '', temporaryLan: false, desktop: false },
     })
-  return send((id) => native!.request(id, path, JSON.stringify(body) ?? '', account || ''))
+  const payload = JSON.stringify(body) ?? ''
+  if (apple) return appleMessage('request', { path, payload, account: account || '' })
+  return send((id) => android!.request(id, path, payload, account || ''))
 }
 export async function saveToPhone(name: string, data: BlobPart, type: string) {
   const file = new Blob([data], { type })
-  if (!native?.beginExport(name, type.split(';')[0])) throw Error('请先完成上一次导出')
+  const mime = type.split(';')[0]
+  if (apple) await appleMessage('begin', { name, mime })
+  else if (!android?.beginExport(name, mime)) throw Error('请先完成上一次导出')
   try {
     for (let offset = 0; offset < file.size; offset += 49152) {
       const bytes = new Uint8Array(await file.slice(offset, offset + 49152).arrayBuffer())
-      if (!native.appendExport(btoa(String.fromCharCode(...bytes))))
-        throw Error('保存失败，请检查手机可用空间')
+      const chunk = btoa(String.fromCharCode(...bytes))
+      if (apple) await appleMessage('append', { chunk })
+      else if (!android!.appendExport(chunk)) throw Error('保存失败，请检查设备可用空间')
     }
-    native.finishExport()
+    if (apple) await appleMessage('finish')
+    else android!.finishExport()
   } catch (e) {
-    native.abortExport()
+    if (apple) await appleMessage('abort').catch(() => {})
+    else android!.abortExport()
     throw e
   }
 }

@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import { iso } from './calendar.ts'
 export { iso, monday, shift } from './calendar.ts'
 import { openDB } from 'idb'
-import { native, serviceOrigin, mobileRequest } from './native.ts'
+import { native, platform, serviceOrigin, mobileRequest } from './native.ts'
 import type { z } from 'zod'
 import { schema, taskSchema, rowsOf, visibleTitle } from '../shared/model.mjs'
 export { visibleTitle, rowsOf, schema }
@@ -21,7 +21,7 @@ export type Version = { seq: number; stamp: number; device: string }
 export const mobile = () => /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)
 export const device = () =>
   native
-    ? 'Android · CloudNotes'
+    ? platform + ' · CloudNotes'
     : mobile()
       ? /iPhone/.test(navigator.userAgent)
         ? 'iPhone'
@@ -171,9 +171,10 @@ export async function call<T = any>(path: string, body?: unknown, account?: stri
     throw new NetworkError('暂未连接到同步服务')
   }
 }
-// Preserve the browser DB from v1. The APK keeps a separate on-device workspace.
+// Keep the v1 browser and Android database names intact across upgrades.
 const rememberedKey = native ? 'remembered:' + serviceOrigin : 'remembered'
-export const localDB = openDB(native ? 'cloudnotes-android-v1' : 'xuye-v1', 1, {
+const dbName = !native ? 'xuye-v1' : platform === 'Android' ? 'cloudnotes-android-v1' : 'cloudnotes-apple-v1'
+export const localDB = openDB(dbName, 1, {
   upgrade(db) {
     db.createObjectStore('items')
     db.createObjectStore('localVersions')

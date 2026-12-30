@@ -32,7 +32,7 @@ import { Modal, Submit, Empty } from './ui'
 import { backup, chooseFile, restore } from './files'
 import { ShareLink } from './share'
 import QRCode from 'qrcode'
-import { native, serviceOrigin, serviceHost, selectServer } from './native'
+import { native, platform, serviceOrigin, serviceHost, selectServer } from './native'
 
 function ServerForm() {
   const [url, U] = useState(serviceOrigin)
@@ -58,7 +58,7 @@ function ServerForm() {
         location.reload()
       }}
     >
-      <p>不登录也能在手机上写笔记。需要跨端同步时，填写自己的 CloudNotes 服务地址。</p>
+      <p>不登录也能在本机写笔记。需要跨端同步时，填写自己的 CloudNotes 服务地址。</p>
       <label>
         同步服务地址
         <input
@@ -76,7 +76,8 @@ function ServerForm() {
         电脑登录后，在「设置 → 连接手机」开启临时连接。连接同一
         Wi-Fi，输入二维码下方的完整地址。也可使用已部署的 HTTPS 地址。
       </p>
-      <p className="hint">连接后重新打开应用，再登录账号。手机本机记录会保留，是否移入账号由你决定。</p>
+      {platform === 'macOS' && <p className="hint">在本机运行服务时，可填写 http://127.0.0.1:4178</p>}
+      <p className="hint">连接后重新打开应用，再登录账号。本机记录会保留，是否移入账号由你决定。</p>
     </Submit>
   )
 }
@@ -283,7 +284,7 @@ function ConnectPhone() {
               <strong>{active.url}</strong>
             </p>
             <small>用手机浏览器扫码 · {when(active.expires)} 自动关闭</small>
-            <p className="hint">已安装 CloudNotes 安卓版时，请在「连接电脑或云端」填写上面的地址。</p>
+            <p className="hint">已安装 CloudNotes 客户端时，请在「连接电脑或云端」填写上面的地址。</p>
           </div>
           <Submit
             label="立即关闭临时连接"
@@ -488,7 +489,7 @@ export function Settings({ close, login }: { close: () => void; login: () => voi
         <>
           <p className="hint">
             {native
-              ? 'Android 版本支持应用内提醒，系统推送可在已安装的 HTTPS 网页版中开启。'
+              ? platform + ' 版本支持应用内提醒，系统推送可在已安装的 HTTPS 网页版中开启。'
               : '只向一台主设备发送系统推送。选择此设备将替换原设备。未开启时，应用打开期间仍会显示到点提醒。'}
           </p>
           {devices.map((d) => (
