@@ -1,4 +1,15 @@
-# Local Android SDK, JDK, and generated release packages
+# Dependencies and generated app files
+node_modules/
+dist/
+release/
+data/
+downloads/
+*.log
+*.local
+.DS_Store
+
+# Local Android SDK, JDK, and generated release packages.
+# Scripts still look for toolchain, signing, and output in the parent of this directory.
 /toolchain/
 /output/
 
