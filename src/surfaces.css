@@ -691,35 +691,65 @@ dialog:not(.reader)::backdrop {
   background: var(--active);
   color: var(--accent);
 }
-.doc-meta {
-  gap: 12px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--line);
+.doc-place {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(180px, 24vw);
+  min-width: 0;
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 13px;
 }
-.doc-meta button {
-  white-space: nowrap;
-  min-height: 30px;
-}
-.doc-meta > button {
-  max-width: 64%;
-  overflow: hidden;
-  display: block;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.doc-meta > button svg {
-  margin-right: 6px;
-  vertical-align: middle;
+.doc-place:hover {
+  background: var(--well);
   color: var(--accent);
 }
-.doc-meta .outline-entry {
-  background: var(--well);
-  border-radius: 8px;
-  padding: 6px 10px;
-  color: var(--sub);
+.doc-place span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.doc-meta .outline-entry:hover {
-  background: var(--active);
+.doc-place svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--accent);
+}
+.doc-outline {
+  width: 232px;
+  flex: none;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px 12px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.doc-outline strong {
+  font-size: 13px;
+}
+.doc-outline .icon {
+  width: 28px;
+  height: 28px;
+}
+.outline-list {
+  display: flex;
+  flex-direction: column;
+  margin-top: 6px;
+}
+.outline-list button {
+  text-align: left;
+  color: var(--sub);
+  font-size: 13px;
+  line-height: 1.45;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+.outline-list button:hover {
+  background: var(--well);
   color: var(--accent);
 }
 .document-title,
@@ -1160,16 +1190,9 @@ dialog:not(.reader)::backdrop {
   .toolbar .plan-btn {
     min-height: 42px;
   }
-  .doc-meta {
-    gap: 6px;
-    padding-bottom: 9px;
-  }
-  .doc-meta button {
-    font-size: 13px;
+  .doc-place {
+    max-width: 96px;
     min-height: 36px;
-  }
-  .doc-meta > .row {
-    flex: none;
   }
   .editor-bottom small {
     font-size: 12px;

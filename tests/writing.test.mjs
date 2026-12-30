@@ -16,7 +16,10 @@ for (const name of [
 const { Editor } = await import('@tiptap/core'),
   { default: StarterKit } = await import('@tiptap/starter-kit'),
   { Markdown } = await import('@tiptap/markdown'),
-  { writingMarks, unsupported, findText, replaceHits, headings } = await import('../src/writing.ts'),
+  { writingMarks, unsupported, findText, replaceHits, headings, inkColor, inkToken, markdownBlocks, liveCaret, editSpan, livePreviewLine } = await import(
+    '../src/writing.ts'
+  ),
+  { math, mathMarkup } = await import('../src/formula.ts'),
   { documentBody } = await import('../src/document.ts')
 
 import test from 'node:test'
@@ -254,6 +257,61 @@ test('有颜色的嵌套字体、字号和标记在普通编辑、源码、预�
   }
 })
 
+test('自定义文字颜色可以写回，并进入预览和导出', () => {
+  assert.equal(inkToken('#1265AE'), 'ocean')
+  assert.equal(inkToken('#369'), 'hex-336699')
+  assert.equal(inkColor('hex-336699'), '#336699')
+  assert.equal(unsupported('<span data-ink="hex-336699">重点</span>'), false)
+  assert.equal(unsupported('<span data-ink="hex-zzzzzz">重点</span>'), true)
+  const editor = menuEditor('一段文字')
+  try {
+    editor.commands.setTextSelection({ from: 1, to: 5 })
+    editor.chain().setMark('ink', { ink: 'hex-336699' }).run()
+    const text = editor.getMarkdown()
+    assert.match(text, /<span data-ink="hex-336699">一段文字<\/span>/)
+    assert.equal(unsupported(text), false)
+    editor.commands.setContent(text, { contentType: 'markdown' })
+    assert.match(editor.getHTML(), /data-ink="hex-336699"/)
+    assert.match(editor.getHTML(), /color:\s*(#336699|rgb\(51,\s*102,\s*153\))/i)
+    const rich = documentBody(text, {})
+    assert.equal(rich.querySelector('[data-ink="hex-336699"]').style.color, 'rgb(51, 102, 153)')
+    const colored = documentBlocks(rich)
+      .flatMap((block) => block.runs)
+      .find((run) => run.color)
+    assert.equal(colored.color, '#336699')
+  } finally {
+    editor.destroy()
+  }
+})
+
+test('数学公式可以写回普通编辑，并在预览里保留公式文本', () => {
+  const source = '能量 ' + mathMarkup('E = mc^2', 'inline') + '\n\n' + mathMarkup('a & b', 'block')
+  assert.equal(unsupported(source), false)
+  assert.equal(unsupported('<span data-math="inline">a < b</span>'), true)
+  const editor = new Editor({
+    extensions: [
+      StarterKit.configure({ paragraph: false, heading: false }),
+      ...writingBlocks,
+      ...writingMarks,
+      math,
+      Markdown,
+    ],
+    contentType: 'markdown',
+    content: source,
+  })
+  try {
+    const text = editor.getMarkdown()
+    assert.match(text, /data-math="inline">E = mc\^2<\/span>/)
+    assert.match(text, /data-math="block">a &amp; b<\/span>/)
+    assert.equal(unsupported(text), false)
+    const rich = documentBody(text, {})
+    assert.equal(rich.querySelector('[data-math="inline"]').textContent, 'E = mc^2')
+    assert.equal(rich.querySelector('[data-math="block"]').textContent, 'a & b')
+  } finally {
+    editor.destroy()
+  }
+})
+
 test('全选正文时段落菜单可用，混合缩进和行距可逐段调整，代码块不参与排版', () => {
   const editor = menuEditor('<span data-layout="center-4-20"></span>引言\n\n正文\n\n```\ncode\n```')
   try {
@@ -322,4 +380,33 @@ test('排版命令写入 Word 可编辑样式与 HTML、EPUB，复制文本不�
   const epub = await unzip(await file('epub', source, false))
   assert.match(xml(epub, 'text.xhtml'), /text-align: right/)
   assert.equal((await (await file('txt', source, false)).text()).trim(), '导出排版')
+})
+
+test('Markdown 按空行分块，代码围栏保持完整', () => {
+  const text = (blocks, source) => blocks.map((block) => source.slice(block.start, block.end))
+  assert.deepEqual(text(markdownBlocks('甲\n\n乙'), '甲\n\n乙'), ['甲\n', '乙'])
+  assert.deepEqual(text(markdownBlocks('甲\n乙'), '甲\n乙'), ['甲\n乙'])
+  const fenced = '```\n\n代码\n```'
+  assert.deepEqual(text(markdownBlocks('甲\n\n' + fenced), '甲\n\n' + fenced), ['甲\n', fenced])
+  assert.deepEqual(markdownBlocks(''), [])
+})
+
+test('换行后的当前行留在输入位置，已完成的标题行留在前面', () => {
+  assert.deepEqual(liveCaret('# 你好', 4), { start: 0, end: 4 })
+  assert.deepEqual(liveCaret('# 你好\n', 5), { start: 5, end: 5 })
+  assert.deepEqual(liveCaret('# 你好\n正文', 5), { start: 5, end: 7 })
+  assert.deepEqual(liveCaret('# 你好\n正文', 4), { start: 0, end: 4 })
+  const fenced = '```\n代码'
+  assert.deepEqual(liveCaret(fenced, fenced.length), { start: 0, end: fenced.length })
+})
+
+test('选区覆盖整行，写完的标题不用等换行就可以预览', () => {
+  const src = '# 你好\n正文'
+  assert.deepEqual(editSpan(src, 2, 2), { start: 0, end: 4 })
+  assert.deepEqual(editSpan(src, 5, 7), { start: 5, end: 7 })
+  assert.deepEqual(editSpan(src, 2, 6), { start: 0, end: 7 })
+  assert.equal(livePreviewLine('# 你好'), true)
+  assert.equal(livePreviewLine('# '), false)
+  assert.equal(livePreviewLine('正文'), false)
+  assert.equal(livePreviewLine('- 一项'), true)
 })

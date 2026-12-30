@@ -1,4 +1,16 @@
-import { memo, useEffect, useState, useRef, type ReactNode, type FormEvent, type Ref } from 'react'
+import {
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useRef,
+  type ReactNode,
+  type FormEvent,
+  type Ref,
+  type ClipboardEvent,
+  type MouseEvent,
+  type RefObject,
+} from 'react'
 import {
   ArrowUpRight,
   X,
@@ -17,6 +29,8 @@ import {
   NotebookPen,
 } from 'lucide-react'
 import { documentBody } from './document'
+import { editSpan, livePreviewLine } from './writing'
+import { paintMath } from './formula'
 import { overdue } from './calendar'
 import {
   type Item,
@@ -43,11 +57,13 @@ export function DocumentTitle({
   change,
   label,
   ref,
+  down,
 }: {
   value: string
   change: (title: string) => void
   label: string
   ref?: Ref<HTMLTextAreaElement>
+  down?: () => void
 }) {
   return (
     <div className="document-title">
@@ -60,7 +76,10 @@ export function DocumentTitle({
         placeholder="添加标题"
         maxLength={600}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing) e.preventDefault()
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+            e.preventDefault()
+            down?.()
+          }
         }}
         onChange={(e) => change(e.target.value.replace(/[\r\n]+/g, ' '))}
       />
@@ -235,8 +254,245 @@ export function SyncStatus({ login }: { login: () => void }) {
 }
 export const Preview = memo(function Preview({ body, assets }: { body: string; assets: Item['assets'] }) {
   const box = documentBody(body, assets)
+  box.querySelectorAll<HTMLElement>('[data-math]').forEach((el) => {
+    paintMath(el, el.textContent || '', el.dataset.math === 'block')
+  })
   return <div className="prose preview" dangerouslySetInnerHTML={{ __html: box.innerHTML }} />
 })
+
+// One source editor. Lines outside the caret render in place; click a rendered line to see its source again.
+export function MarkdownField({
+  body,
+  assets,
+  field,
+  live = true,
+  className = '',
+  title,
+  onTitle,
+  onChange,
+  onBlur,
+  onPaste,
+  onScroll,
+  onSelect,
+  placeholder,
+  label,
+  maxLength,
+  base,
+  place,
+}: {
+  body: string
+  assets: Item['assets']
+  field: RefObject<HTMLTextAreaElement | null>
+  live?: boolean
+  className?: string
+  title?: string
+  onTitle?: (title: string) => void
+  label: string
+  placeholder?: string
+  maxLength?: number
+  onChange: (value: string, cursor: number) => void
+  onBlur?: () => void
+  onPaste?: (event: ClipboardEvent<HTMLTextAreaElement>) => void
+  onScroll?: () => void
+  onSelect?: (cursor: number) => void
+  base?: RefObject<number>
+  place?: RefObject<((start: number, end?: number) => void) | null>
+}) {
+  const [sel, setSel] = useState({ start: body.length, end: body.length })
+  const [reveal, setReveal] = useState(false)
+  const pending = useRef<{ start: number; end: number } | null>(null)
+  const keepSource = useRef(false)
+  const composing = useRef(false)
+  const bodyRef = useRef(body)
+  const spanStart = useRef(0)
+  bodyRef.current = body
+  const from = Math.max(0, Math.min(sel.start, body.length))
+  const to = Math.max(0, Math.min(sel.end, body.length))
+  const span = live ? editSpan(body, from, to) : { start: 0, end: body.length }
+  if (base) base.current = 0
+  const before = body.slice(0, span.start)
+  const shown = body.slice(span.start, span.end)
+  const after = body.slice(span.end)
+  const rows = Math.max(1, shown.split('\n').length)
+  const fancy = live && !reveal && livePreviewLine(shown)
+  spanStart.current = span.start
+  const putSel = (start: number, end: number) => {
+    setSel((cur) => (cur.start === start && cur.end === end ? cur : { start, end }))
+  }
+  const showSource = (cursor: number, end = cursor) => {
+    const next = editSpan(bodyRef.current, cursor, end).start
+    keepSource.current = next !== spanStart.current
+    pending.current = { start: cursor, end }
+    putSel(cursor, end)
+    setReveal(true)
+  }
+  useEffect(() => {
+    if (!place) return
+    place.current = (start: number, end = start) => {
+      if (!live) {
+        const input = field.current
+        if (!input) return
+        input.focus()
+        input.setSelectionRange(start, end)
+        return
+      }
+      showSource(start, end)
+    }
+    return () => {
+      if (place) place.current = null
+    }
+  }, [live, field, place])
+  useLayoutEffect(() => {
+    if (!live) return
+    if (keepSource.current) {
+      keepSource.current = false
+      setReveal(true)
+    } else setReveal(false)
+  }, [live, span.start])
+  const pinLine = (input: HTMLTextAreaElement) => {
+    const lineHeight = parseFloat(getComputedStyle(input).lineHeight) || 0
+    const line = bodyRef.current.slice(0, spanStart.current).split('\n').length - 1
+    const top = line * lineHeight
+    if (lineHeight && Math.abs(input.scrollTop - top) > 1) input.scrollTop = top
+  }
+  useLayoutEffect(() => {
+    const input = field.current
+    if (!input || !live || composing.current) return
+    const mark = pending.current
+    if (mark) {
+      pending.current = null
+      input.focus()
+      input.setSelectionRange(mark.start, mark.end)
+    }
+    pinLine(input)
+    const frame = requestAnimationFrame(() => {
+      if (field.current) pinLine(field.current)
+    })
+    return () => cancelAnimationFrame(frame)
+  })
+  const openRendered = (event: MouseEvent<HTMLElement>, source: string, origin: number) => {
+    const root = event.currentTarget
+    const hit = (event.target as HTMLElement).closest('h1,h2,h3,h4,h5,h6,p,li,pre,blockquote,hr')
+    if (!hit || !root.contains(hit)) return
+    const blocks = [...root.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,pre,blockquote,hr')]
+    const index = blocks.indexOf(hit)
+    let seen = 0
+    let offset = 0
+    for (const line of source.split('\n')) {
+      if (line.trim()) {
+        if (seen === index) {
+          const rect = hit.getBoundingClientRect()
+          const ratio = rect.width > 0 ? (event.clientX - rect.left) / rect.width : 1
+          const column = Math.max(0, Math.min(line.length, Math.round(ratio * line.length)))
+          showSource(origin + offset + column)
+          return
+        }
+        seen++
+      }
+      offset += line.length + 1
+    }
+  }
+  return (
+    <div className="markdown-stage live-sheet">
+      {onTitle && (
+        <DocumentTitle
+          label="文档标题"
+          value={title || ''}
+          change={onTitle}
+          down={() => field.current?.focus()}
+        />
+      )}
+      {!live ? (
+        <textarea
+          ref={field}
+          aria-label={label}
+          className={className}
+          value={body}
+          spellCheck={false}
+          placeholder={placeholder}
+          maxLength={maxLength}
+          onScroll={onScroll}
+          onSelect={(event) => onSelect?.(event.currentTarget.selectionStart)}
+          onChange={(event) => onChange(event.target.value, event.target.selectionStart)}
+          onBlur={onBlur}
+          onPaste={onPaste}
+        />
+      ) : (
+        <>
+          {before.trim() && (
+            <div
+              className="live-doc"
+              onMouseDown={(event) => {
+                if (event.button !== 0) return
+                event.preventDefault()
+                openRendered(event, before, 0)
+              }}
+            >
+              <Preview body={before} assets={assets} />
+            </div>
+          )}
+          <div className={fancy ? 'live-row is-view' : 'live-row'}>
+            {fancy && (
+              <div className="live-row-view">
+                <Preview body={shown} assets={assets} />
+              </div>
+            )}
+            <textarea
+              ref={field}
+              aria-label={label}
+              className={className + ' live-draft'}
+              style={{ height: fancy ? undefined : `calc(${rows} * 1.85em)` }}
+              value={body}
+              spellCheck={false}
+              placeholder={body ? undefined : placeholder}
+              maxLength={maxLength}
+              onScroll={(event) => {
+                if (!composing.current) pinLine(event.currentTarget)
+                onScroll?.(event)
+              }}
+              onBlur={onBlur}
+              onPaste={onPaste}
+              onMouseDown={() => {
+                if (fancy) setReveal(true)
+              }}
+              onCompositionStart={() => {
+                composing.current = true
+              }}
+              onCompositionEnd={(event) => {
+                composing.current = false
+                putSel(event.currentTarget.selectionStart, event.currentTarget.selectionEnd)
+              }}
+              onSelect={(event) => {
+                if (composing.current) return
+                putSel(event.currentTarget.selectionStart, event.currentTarget.selectionEnd)
+                onSelect?.(event.currentTarget.selectionStart)
+              }}
+              onChange={(event) => {
+                if (composing.current) return
+                const cursor = event.target.selectionStart
+                putSel(cursor, event.target.selectionEnd)
+                onChange(event.target.value, cursor)
+              }}
+            />
+          </div>
+          {after.replace(/^\n/, '').trim() && (
+            <div
+              className="live-doc"
+              onMouseDown={(event) => {
+                if (event.button !== 0) return
+                event.preventDefault()
+                const gap = after.startsWith('\n') ? 1 : 0
+                openRendered(event, after.slice(gap), span.end + gap)
+              }}
+            >
+              <Preview body={after.replace(/^\n/, '')} assets={assets} />
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
 export function Empty({ title, hint, children }: { title: string; hint?: string; children?: ReactNode }) {
   return (
     <div className="empty">

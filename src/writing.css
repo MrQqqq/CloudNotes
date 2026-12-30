@@ -1,3 +1,116 @@
+.markdown-stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.writing-area .markdown,
+.writing-area .markdown:focus {
+  flex: 1 1 auto;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  min-width: 0;
+  margin-top: 0;
+  resize: none;
+  overflow: auto;
+  field-sizing: fixed;
+}
+.live-sheet {
+  overflow: auto;
+}
+.live-sheet .document-title {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 0 8px;
+  background: var(--paper);
+}
+.live-doc {
+  cursor: text;
+}
+.live-doc .prose {
+  margin: 0;
+}
+.live-doc .prose > :first-child {
+  margin-top: 0;
+}
+.live-doc .prose > :last-child {
+  margin-bottom: 0;
+}
+.live-row {
+  position: relative;
+}
+.live-row-view .prose {
+  margin: 0;
+}
+.live-row-view .prose > :first-child {
+  margin-top: 0;
+}
+.live-row-view .prose > :last-child {
+  margin-bottom: 0;
+}
+.live-sheet textarea.live-draft,
+.live-sheet textarea.live-draft:focus,
+.live-sheet textarea.live-draft:focus-visible {
+  appearance: none;
+  flex: none;
+  width: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  field-sizing: fixed;
+  resize: none;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  white-space: pre;
+  line-height: 1.85;
+  font-size: var(--font-body, 16px);
+}
+.live-row.is-view textarea.live-draft,
+.live-row.is-view textarea.live-draft:focus {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  color: transparent;
+  caret-color: var(--ink);
+}
+.math-formula {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: middle;
+  padding: 0 2px;
+}
+.math-formula.block {
+  display: block;
+  margin: 0.7em auto;
+  text-align: center;
+}
+.ProseMirror-selectednode.math-formula {
+  outline: 2px solid var(--accent);
+  border-radius: 6px;
+}
+.math-editor {
+  display: grid;
+  gap: 12px;
+}
+.math-editor textarea {
+  min-height: 88px;
+  font-family: ui-monospace, monospace;
+}
+.math-preview {
+  min-height: 52px;
+  padding: 12px;
+  overflow-x: auto;
+  border-radius: 12px;
+  background: var(--well);
+  text-align: center;
+}
 .tool-scroll.wrapped-tools {
   flex-wrap: wrap;
   max-height: 32vh;
@@ -112,11 +225,59 @@
   font-size: 1em;
   color: var(--sub);
 }
+.ink-panel {
+  display: grid;
+  gap: 16px;
+}
+.ink-panel h3 {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
 .ink-swatches {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  justify-content: space-around;
-  margin-bottom: 16px;
+  justify-content: flex-start;
+  margin: 0;
+}
+.ink-swatches.recent button {
+  min-width: 72px;
+}
+.ink-picker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.ink-picker input[type='color'] {
+  width: 52px;
+  height: 36px;
+  flex: none;
+  padding: 3px;
+}
+.ink-picker b {
+  font: 600 13px/1 ui-monospace, monospace;
+  letter-spacing: 0.03em;
+}
+.ink-picker .primary {
+  margin-left: auto;
+  padding: 8px 12px;
+}
+.ink-drop {
+  width: 100%;
+  justify-content: center;
+  padding: 8px 12px;
+}
+.ink-drop svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 .ink-swatches button {
   flex-direction: column;
@@ -248,12 +409,6 @@ dialog.document-export {
     background: var(--paper);
     padding: 10px 0;
     z-index: 1;
-  }
-  .doc-meta .outline-entry {
-    padding-inline: 6px;
-  }
-  .doc-meta > .row {
-    gap: 4px;
   }
   .tool-scroll .block-level {
     height: 40px;

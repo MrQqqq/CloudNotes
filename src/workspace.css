@@ -1225,27 +1225,84 @@ select.kind-filter {
   flex-shrink: 0;
 }
 /* Writing */
+.app.in-editor {
+  height: 100dvh;
+  overflow: hidden;
+}
+.app.in-editor .workspace {
+  height: 100dvh;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.writer {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.writer-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+  padding: 16px clamp(16px, 2vw, 28px);
+  overflow: hidden;
+}
 .writing-area {
   max-width: 900px;
-  width: calc(100% - 48px);
-  margin: 24px auto 40px;
-  padding: 38px clamp(35px, 5vw, 86px) 52px;
-  min-height: calc(100dvh - 176px);
+  width: min(900px, 100%);
+  margin: 0 auto;
+  padding: 28px clamp(28px, 4vw, 64px) 18px;
+  min-height: 0;
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.writing-panes {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.writing-panes > .prose,
+.writing-panes > .markdown-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+.writing-area .prose {
+  margin-top: 0;
+}
+.writing-area .prose .tiptap {
+  min-height: 100%;
+}
+.editor-bottom,
+.doc-tags {
+  flex: none;
 }
 .side-by-side .writing-area {
-  max-width: 1460px;
+  max-width: none;
+  width: auto;
   padding-inline: 32px;
 }
 .side-by-side .writing-panes {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: minmax(0, 1fr);
   gap: 25px;
-  margin-top: 18px;
+  margin-top: 0;
 }
 .side-by-side .writing-panes textarea.markdown,
+.side-by-side .markdown-stage,
 .live-preview {
-  height: max(48vh, calc(100dvh - 395px));
-  min-height: 290px;
+  height: 100%;
+  min-height: 0;
   overflow: auto;
   resize: none;
   margin: 0;
@@ -1270,7 +1327,7 @@ select.kind-filter {
 .zen .side,
 .zen .table-controls,
 .zen .editor-head > .row:last-child,
-.zen .doc-meta {
+.zen .doc-outline {
   display: none;
 }
 .zen .editor-head {
@@ -1281,15 +1338,18 @@ select.kind-filter {
   width: 100%;
   justify-content: space-between;
 }
+.zen .writer-body {
+  padding-top: 0;
+}
 .zen .writing-area {
   margin-top: 0;
   box-shadow: none;
   border: 0;
-  min-height: calc(100dvh - 80px);
+  min-height: 0;
 }
 .zen .live-preview,
 .zen .side-by-side .writing-panes textarea.markdown {
-  height: calc(100dvh - 288px);
+  height: 100%;
 }
 
 /* Compact desktop and tablet */
@@ -1388,10 +1448,12 @@ select.kind-filter {
   .card-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .writer-body {
+    padding-inline: 12px;
+  }
   .writing-area {
-    width: calc(100% - 32px);
-    padding: 26px;
-    margin-top: 16px;
+    width: 100%;
+    padding: 22px;
   }
 }
 @media (max-width: 780px) {
@@ -1698,14 +1760,31 @@ select.kind-filter {
   .quick-task {
     margin-top: 13px;
   }
+  .app.in-editor .writer {
+    padding-bottom: calc(62px + env(safe-area-inset-bottom));
+  }
   .writing-area {
     border-radius: 0;
     margin: 0;
     border: 0;
     box-shadow: none;
     width: 100%;
-    padding: 20px 19px 60px;
-    min-height: calc(100dvh - 100px);
+    max-width: none;
+    padding: 16px 19px 12px;
+    min-height: 0;
+  }
+  .doc-outline {
+    position: absolute;
+    z-index: 3;
+    top: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: min(280px, calc(100% - 16px));
+    box-shadow: var(--shade);
+  }
+  .writer-body {
+    position: relative;
+    padding: 0;
   }
   .in-editor {
     background: var(--paper);

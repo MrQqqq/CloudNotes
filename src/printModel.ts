@@ -1,5 +1,5 @@
 import { readFont, readLayout, type Face, type Layout } from './typesetting.ts'
-import { inks, type Ink } from './writing.ts'
+import { inkColor } from './writing.ts'
 
 export type Picture = { src: string; alt: string; width: number; height: number; type: 'png' | 'jpg' }
 export type Run = {
@@ -115,7 +115,10 @@ export function documentBlocks(root: HTMLElement, pictures = new Map<string, Pic
         break
       case 'SPAN':
         if (el.dataset.font) Object.assign(next, readFont(el.dataset.font))
-        if (el.dataset.ink) next.color = inks[el.dataset.ink as Ink]
+        if (el.dataset.ink) {
+          const color = inkColor(el.dataset.ink)
+          if (color) next.color = color
+        }
         break
       case 'A':
         next.href = el.getAttribute('href') || undefined

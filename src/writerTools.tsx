@@ -58,6 +58,7 @@ import {
   Trash2,
   Rows3,
   Columns3,
+  Sigma,
 } from 'lucide-react'
 import { Modal } from './ui'
 import { notify, plain, rowsOf } from './data'
@@ -76,7 +77,8 @@ import {
   type Layout,
 } from './typesetting'
 import { headings as countHeadings } from './writing'
-import { findText, replaceHits, inks, type Ink } from './writing'
+import { findText, replaceHits, inks, inkColor, inkToken, type Ink } from './writing'
+import { mathMarkup, paintMath } from './formula'
 
 export function ToolStrip({ children, label }: { children: ReactNode; label: string }) {
   const element = useRef<HTMLDivElement>(null)
@@ -121,6 +123,191 @@ export function ToolStrip({ children, label }: { children: ReactNode; label: str
 
 type Insert = (before: string, after?: string, placeholder?: string, replace?: boolean) => void
 const colors: Record<Ink, string> = { ocean: '蓝色', leaf: '绿色', plum: '紫色', rose: '红色', amber: '橙色' }
+const recentInkKey = 'cn-inks'
+const recentInkLimit = 8
+
+function readRecentInks() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(recentInkKey) || '[]')
+    if (!Array.isArray(saved)) return []
+    return saved.filter((item): item is string => typeof item === 'string' && !!inkColor(item)).slice(0, recentInkLimit)
+  } catch {
+    return []
+  }
+}
+function rememberInk(token: string) {
+  const next = [token, ...readRecentInks().filter((item) => item !== token)].slice(0, recentInkLimit)
+  try {
+    localStorage.setItem(recentInkKey, JSON.stringify(next))
+  } catch {
+    /* The note still receives the color when this browser cannot store preferences. */
+  }
+  return next
+}
+function swatchInk(color: string) {
+  const value = Number.parseInt(color.slice(1), 16)
+  const brightness = ((value >> 16) & 255) * 299 + ((value >> 8) & 255) * 587 + (value & 255) * 114
+  return brightness < 160000 ? '#fff' : '#132f3d'
+}
+function inkName(token: string) {
+  return token in colors ? colors[token as Ink] : (inkColor(token) || token).toUpperCase()
+}
+function InkSwatch({ token, pressed, onPick }: { token: string; pressed: boolean; onPick: (token: string) => void }) {
+  const color = inkColor(token) || '#132f3d'
+  return (
+    <button type="button" aria-label={inkName(token)} aria-pressed={pressed} onClick={() => onPick(token)}>
+      <span style={{ background: color, color: swatchInk(color) }}>{pressed && <Check size={16} />}</span>
+      {inkName(token)}
+    </button>
+  )
+}
+function InkDialog({
+  current,
+  onClose,
+  onPick,
+  onClear,
+}: {
+  current?: string
+  onClose: () => void
+  onPick: (token: string) => void
+  onClear?: () => void
+}) {
+  const [recent, setRecent] = useState(readRecentInks)
+  const [draft, setDraft] = useState(inkColor(current) || inks.ocean)
+  const choose = (token: string) => {
+    setRecent(rememberInk(token))
+    onPick(token)
+  }
+  const pickScreen = async () => {
+    const Dropper = (window as Window & { EyeDropper?: new () => { open: () => Promise<{ sRGBHex: string }> } })
+      .EyeDropper
+    if (!Dropper) {
+      notify('当前浏览器不能从屏幕取色，请使用选色盘')
+      return
+    }
+    try {
+      const picked = await new Dropper().open()
+      const token = inkToken(picked.sRGBHex)
+      if (token) choose(token)
+      else notify('没有识别到可用的颜色')
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      notify('没有取到颜色')
+    }
+  }
+  return (
+    <Modal title="文字颜色" onClose={onClose}>
+      <div className="ink-panel">
+        {recent.length > 0 && (
+          <section>
+            <h3>最近使用</h3>
+            <div className="ink-swatches recent">
+              {recent.map((token) => (
+                <InkSwatch key={token} token={token} pressed={token === current} onPick={choose} />
+              ))}
+            </div>
+          </section>
+        )}
+        <section>
+          <h3>预设颜色</h3>
+          <div className="ink-swatches">
+            {(Object.keys(inks) as Ink[]).map((token) => (
+              <InkSwatch key={token} token={token} pressed={token === current} onPick={choose} />
+            ))}
+          </div>
+        </section>
+        <section>
+          <h3>选色盘</h3>
+          <div className="ink-picker">
+            <input
+              type="color"
+              aria-label="选色盘"
+              value={draft}
+              onInput={(event) => setDraft(event.currentTarget.value)}
+            />
+            <b>{draft.toUpperCase()}</b>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                const token = inkToken(draft)
+                if (token) choose(token)
+              }}
+            >
+              使用这个颜色
+            </button>
+          </div>
+          <button type="button" className="soft ink-drop" onClick={() => void pickScreen()}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 20l4.2-1.1a2 2 0 0 0 1-.6L18.5 9a2.1 2.1 0 0 0-3-3L6.2 15.3a2 2 0 0 0-.6 1L4 20z" />
+              <path d="M14.2 7.2l2.6 2.6M8 19.5a2.2 2.2 0 0 1-3.2-3" />
+            </svg>
+            从像素取色
+          </button>
+        </section>
+      </div>
+      {onClear && (
+        <button type="button" className="list-action" onClick={onClear}>
+          <Eraser />
+          恢复默认文字颜色
+        </button>
+      )}
+    </Modal>
+  )
+}
+function MathDialog({
+  tex,
+  display,
+  editing,
+  onClose,
+  onInsert,
+}: {
+  tex: string
+  display: boolean
+  editing: boolean
+  onClose: () => void
+  onInsert: (tex: string, display: 'inline' | 'block') => void
+}) {
+  const [value, setValue] = useState(tex || 'E = mc^2')
+  const [block, setBlock] = useState(display)
+  const preview = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (preview.current) paintMath(preview.current, value.trim() || '\\,', block)
+  }, [value, block])
+  return (
+    <Modal title={editing ? '编辑数学公式' : '插入数学公式'} onClose={onClose}>
+      <div className="math-editor">
+        <label>
+          LaTeX
+          <textarea
+            data-initial-focus
+            spellCheck={false}
+            value={value}
+            aria-label="数学公式"
+            onChange={(event) => setValue(event.target.value)}
+          />
+        </label>
+        <div className="row">
+          <button type="button" className={block ? 'soft' : 'primary'} aria-pressed={!block} onClick={() => setBlock(false)}>
+            行内
+          </button>
+          <button type="button" className={block ? 'primary' : 'soft'} aria-pressed={block} onClick={() => setBlock(true)}>
+            独占一行
+          </button>
+        </div>
+        <div className="math-preview" ref={preview} />
+        <small>使用 LaTeX 书写，例如 \frac{'{a}'}{'{b}'} 或 E = mc^2。</small>
+        <button
+          className="primary"
+          disabled={!value.trim()}
+          onClick={() => onInsert(value.trim(), block ? 'block' : 'inline')}
+        >
+          {editing ? '保存公式' : '插入公式'}
+        </button>
+      </div>
+    </Modal>
+  )
+}
 const levels = ['正文', '一级标题', '二级标题', '三级标题', '四级标题', '五级标题', '六级标题']
 const spacingOptions = [0, 10, 12, 15, 18, 20, 25, 30]
 type ToolProps = {
@@ -347,6 +534,7 @@ export function EditorTools({
     insert ? insert('\n\n---\n\n') : editor?.chain().focus().setHorizontalRule().run(),
   )
   const table = command('插入表格', Table, () => show('table'), { disabled: active('table') })
+  const formula = command('插入数学公式', Sigma, () => show('math'), { active: active('math') })
   const photoTools = photo ? [command('插入图片', ImagePlus, photo)] : []
   const linkAction = command(
     '插入链接',
@@ -413,7 +601,7 @@ export function EditorTools({
     {
       name: '插入',
       groups: [
-        group([...photoTools, linkAction, ...(!md ? [removeLink] : []), table]),
+        group([...photoTools, linkAction, formula, ...(!md ? [removeLink] : []), table]),
         group([check, quote, rule, code]),
         group([date, time]),
       ],
@@ -490,7 +678,7 @@ export function EditorTools({
           {quick(typography)}
           {[...basic, high, color, ...(!md ? [paintStyle, clear] : [])].map(quick)}
           <i />
-          {[check, bullet, ordered, quote, table, linkAction, ...photoTools, search].map(quick)}
+          {[check, bullet, ordered, quote, table, linkAction, formula, ...photoTools, search].map(quick)}
           <i />
           {[...(!md ? [...alignment, spacing, decrease, increase] : []), rule, inline, code, sup, sub].map(
             quick,
@@ -724,39 +912,39 @@ export function EditorTools({
           </div>
         </Modal>
       )}
+      {dialog === 'math' && (
+        <MathDialog
+          tex={!md && editor?.isActive('math') ? String(editor.getAttributes('math').tex || '') : getSelection()}
+          display={Boolean(!md && editor?.isActive('math') && editor.getAttributes('math').display === 'block')}
+          editing={!md && !!editor?.isActive('math')}
+          onClose={() => dismiss()}
+          onInsert={(tex, display) => {
+            dismiss()
+            if (!md && editor?.isActive('math'))
+              editor.chain().focus().updateAttributes('math', { tex, display }).run()
+            else if (insert) insert(mathMarkup(tex, display), '', '', true)
+            else editor?.chain().focus().insertContent({ type: 'math', attrs: { tex, display } }).run()
+          }}
+        />
+      )}
       {dialog === 'color' && (
-        <Modal title="文字颜色" onClose={() => dismiss()}>
-          <div className="ink-swatches">
-            {(Object.keys(inks) as Ink[]).map((ink) => (
-              <button
-                key={ink}
-                aria-label={colors[ink]}
-                onClick={() => {
+        <InkDialog
+          current={!md && editor?.isActive('ink') ? String(editor.getAttributes('ink').ink || '') : undefined}
+          onClose={() => dismiss()}
+          onPick={(token) => {
+            dismiss()
+            if (insert) insert('<span data-ink="' + token + '">', '</span>', '文字')
+            else editor?.chain().focus().setMark('ink', { ink: token }).run()
+          }}
+          onClear={
+            md
+              ? undefined
+              : () => {
                   dismiss()
-                  if (insert) insert('<span data-ink="' + ink + '">', '</span>', '文字')
-                  else editor?.chain().focus().setMark('ink', { ink }).run()
-                }}
-              >
-                <span style={{ background: inks[ink] }}>
-                  {!md && editor?.isActive('ink', { ink }) && <Check />}
-                </span>
-                {colors[ink]}
-              </button>
-            ))}
-          </div>
-          {!md && (
-            <button
-              className="list-action"
-              onClick={() => {
-                dismiss()
-                editor?.chain().focus().unsetMark('ink').run()
-              }}
-            >
-              <Eraser />
-              恢复默认文字颜色
-            </button>
-          )}
-        </Modal>
+                  editor?.chain().focus().unsetMark('ink').run()
+                }
+          }
+        />
       )}
     </>
   )
@@ -799,12 +987,14 @@ export function FindReplace({
   source,
   raw,
   change,
+  place,
   close,
 }: {
   editor?: Editor
   source: string
   raw?: RefObject<HTMLTextAreaElement | null>
   change?: (text: string, pos: number) => void
+  place?: RefObject<((start: number, end?: number) => void) | null>
   close: () => void
 }) {
   const [query, Q] = useState(() => {
@@ -908,6 +1098,7 @@ export function FindReplace({
               close()
               requestAnimationFrame(() => {
                 if (editor) editor.chain().focus().setTextSelection(hit).scrollIntoView().run()
+                else if (place?.current) place.current(hit.from, hit.to)
                 else if (raw?.current) {
                   const el = raw.current
                   el.focus()

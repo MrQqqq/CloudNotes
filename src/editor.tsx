@@ -1,4 +1,4 @@
-import { Users, Maximize, Minimize, Columns2, PanelTopOpen } from 'lucide-react'
+import { Users, Maximize, Minimize, Columns2, PanelTopOpen, X } from 'lucide-react'
 import { useEffect, useState, useRef, type ReactNode, useDeferredValue } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
@@ -47,9 +47,10 @@ import {
   blank,
 } from './data'
 import { ShareDialog, History } from './share'
-import { DocumentTitle, Modal, Preview, errorMsg, SyncStatus, type EditTask } from './ui'
+import { DocumentTitle, MarkdownField, Modal, Preview, errorMsg, SyncStatus, type EditTask } from './ui'
 import { chooseFile, imageFile, addPicture } from './files'
 import { writingMarks, unsupported, headings } from './writing'
+import { math } from './formula'
 import { EditorTools, TableTools, FindReplace } from './writerTools'
 import { ExportDialog } from './exportDialog'
 export function Organize({ item, close, save }: { item: Item; close: () => void; save: (d: Item) => void }) {
@@ -187,10 +188,13 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
     [, setPos] = useState(0),
     [font, F] = useState(Number(localStorage.getItem('xy-font')) || 17)
   const [zen, Z] = useState(false),
-    [split, S] = useState(false)
+    [split, S] = useState(false),
+    [outlineOn, O] = useState(() => matchMedia('(min-width:1100px)').matches)
   const [canSplit, wide] = useState(() => matchMedia('(min-width:960px)').matches)
   const deferredBody = useDeferredValue(item.body)
   const raw = useRef<HTMLTextAreaElement>(null)
+  const base = useRef(0)
+  const place = useRef<((start: number, end?: number) => void) | null>(null)
   const rendered = useRef<HTMLDivElement>(null)
   function scrollPreview() {
     const source = raw.current,
@@ -261,6 +265,7 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
           link: { openOnClick: false, defaultProtocol: 'https' },
         }),
         ...writingMarks,
+        math,
         TaskList,
         TaskItem,
         TableKit,
@@ -320,15 +325,12 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
         panel.current?.scrollIntoView()
         return
       }
-      if (md && raw.current) {
-        const input = raw.current
+      if (md) {
         const offset = item.body
           .split('\n')
           .slice(0, t.line)
           .reduce((n, l) => n + l.length + 1, 0)
-        input.focus()
-        input.setSelectionRange(offset, offset + (item.body.split('\n')[t.line]?.length || 0))
-        input.scrollTop = Math.max(0, t.line * 27 - 100)
+        place.current?.(offset, offset + (item.body.split('\n')[t.line]?.length || 0))
       } else if (editor) {
         const k = rowsOf(item.body).findIndex((r) => r.line === t.line)
         const row =
@@ -349,12 +351,7 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
       locate(t)
       return
     }
-    if (item.position && md && raw.current) {
-      const field = raw.current,
-        offset = Math.min(item.position, item.body.length)
-      field.setSelectionRange(offset, offset)
-      field.scrollTop = Math.max(0, item.body.slice(0, offset).split('\n').length * 27 - 120)
-    }
+    if (item.position && md) place.current?.(Math.min(item.position, item.body.length))
     if (item.position && item.position > 2 && !md) {
       const target = Math.min(editor.state.doc.content.size - 1, item.position)
       if (target > 0)
@@ -377,19 +374,17 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
   function insert(before: string, after = '', placeholder = '', replace = false) {
     const input = raw.current
     if (!input) return
-    const from = input.selectionStart,
-      to = input.selectionEnd
-    const value = replace ? '' : input.value.slice(from, to) || placeholder
+    const origin = base.current
+    const from = origin + input.selectionStart,
+      to = origin + input.selectionEnd
+    const value = replace ? '' : latest.current.body.slice(from, to) || placeholder
     const text = before + value + after
-    const result = input.value.slice(0, from) + text + input.value.slice(to)
+    const result = latest.current.body.slice(0, from) + text + latest.current.body.slice(to)
     input.focus()
+    const caret = from + before.length
     // Using the textarea's editing transaction keeps toolbar edits in the browser's undo stack.
-    if (!document.execCommand?.('insertText', false, text) || latest.current.body !== result)
-      body(result, from + text.length)
-    requestAnimationFrame(() => {
-      input.focus()
-      input.setSelectionRange(from + before.length, from + before.length + value.length)
-    })
+    if (!document.execCommand?.('insertText', false, text)) body(result, caret + value.length)
+    requestAnimationFrame(() => place.current?.(caret, caret + value.length))
   }
   async function photo(file?: File) {
     try {
@@ -403,8 +398,8 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
   }
   function getSelection() {
     if (md) {
-      const i = raw.current?.selectionStart || 0,
-        j = raw.current?.selectionEnd || i
+      const i = base.current + (raw.current?.selectionStart || 0),
+        j = base.current + (raw.current?.selectionEnd ?? 0)
       return item.body.slice(i, j) || item.body.split('\n')[item.body.slice(0, i).split('\n').length - 1]
     }
     if (!editor) return ''
@@ -486,12 +481,24 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
     D('')
     edit(item, { ...task(text), raw: row, line: n }, true, next.body)
   }
+  function gotoHeading(match: RegExpMatchArray, i: number) {
+    requestAnimationFrame(() => {
+      if (md) place.current?.(match.index!, match.index! + match[0].length)
+      else
+        panel.current?.querySelectorAll('.prose :is(h1,h2,h3,h4,h5,h6)')[i]?.scrollIntoView({ block: 'center' })
+    })
+  }
+  const folderName = item.kind === 'memo' ? '收件箱' : state.entries[item.folder]?.item.title || '我的文档'
   return (
     <div className={'writer ' + (splitActive ? 'side-by-side' : '')} ref={panel}>
       <header className="editor-head">
         <div className="row tight">
           <button className="icon" onClick={back} aria-label="返回">
             <ArrowLeft />
+          </button>
+          <button className="doc-place" title="移动文档" onClick={() => D('organize')}>
+            <FolderInput />
+            <span>{folderName}</span>
           </button>
           <span className="editor-name" title={visibleTitle(item)}>
             {visibleTitle(item)}
@@ -583,6 +590,9 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
               },
               { name: '保存副本', icon: CopyPlus, run: () => void duplicate().catch(errorMsg) },
               { name: '移动与标签', icon: FolderInput, run: () => D('organize') },
+              ...(item.kind === 'memo'
+                ? [{ name: '整理为文档', icon: FileText, run: () => update({ ...item, kind: 'doc' as const }) }]
+                : []),
               {
                 name: item.star ? '取消收藏' : '收藏文档',
                 icon: Star,
@@ -608,7 +618,7 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
               ...(md && canSplit
                 ? [{ name: '分栏预览', icon: Columns2, active: splitActive, run: () => S(!splitActive) }]
                 : []),
-              { name: '文档目录', icon: Menu, run: () => D('outline') },
+              { name: '文档目录', icon: Menu, active: outlineOn, run: () => O((open) => !open) },
               { name: '专注写作', icon: Maximize, shortcut: 'F8', run: () => Z(true) },
             ]}
           >
@@ -625,31 +635,13 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
         </div>
       )}
       {!md && editor && <TableTools editor={editor} />}
+      <div className="writer-body">
       <div className="writing-area" style={{ '--font-body': font + 'px' } as React.CSSProperties}>
-        <div className="row between doc-meta">
-          <button onClick={() => D('organize')}>
-            <FolderInput />
-            {item.kind === 'memo' ? '收件箱' : state.entries[item.folder]?.item.title || '我的文档'}
-          </button>
-          <div className="row tight">
-            {item.kind === 'memo' && (
-              <button className="text-btn" onClick={() => update({ ...item, kind: 'doc' })}>
-                整理为文档
-              </button>
-            )}
-            <button className="outline-entry" onClick={() => D('export')} aria-label="导出文档">
-              <Download />
-              导出
-            </button>
-            <button className="outline-entry" onClick={() => D('outline')}>
-              <Menu />
-              目录
-            </button>
-          </div>
-        </div>
-        <DocumentTitle label="文档标题" value={item.title} change={(title) => update({ ...item, title })} />
+        {(!md || preview || splitActive) && (
+          <DocumentTitle label="文档标题" value={item.title} change={(title) => update({ ...item, title })} />
+        )}
         {!!item.tags.length && (
-          <div className="row wrap">
+          <div className="row wrap doc-tags">
             {item.tags.map((t) => (
               <button className="tag" key={t} onClick={() => D('organize')}>
                 # {t}
@@ -661,20 +653,25 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
           {preview ? (
             <Preview {...item} />
           ) : md ? (
-            <textarea
-              ref={raw}
-              aria-label="Markdown 源码"
-              onScroll={splitActive ? scrollPreview : undefined}
+            <MarkdownField
+              field={raw}
+              body={item.body}
+              assets={item.assets}
+              live={!splitActive}
+              base={base}
+              place={place}
+              title={splitActive ? undefined : item.title}
+              onTitle={splitActive ? undefined : (title) => update({ ...latest.current, title })}
               className="markdown"
-              value={item.body}
-              spellCheck={false}
-              onSelect={(e) => setPos(e.currentTarget.selectionStart)}
-              placeholder="在这里写 Markdown…"
-              onChange={(e) => body(e.target.value, e.target.selectionStart)}
-              onPaste={(e) => {
-                if (e.clipboardData.files[0]) {
-                  e.preventDefault()
-                  void photo(e.clipboardData.files[0])
+              label="Markdown 源码"
+              placeholder="从这里写正文…"
+              onScroll={splitActive ? scrollPreview : undefined}
+              onSelect={setPos}
+              onChange={body}
+              onPaste={(event) => {
+                if (event.clipboardData.files[0]) {
+                  event.preventDefault()
+                  void photo(event.clipboardData.files[0])
                 }
               }}
             />
@@ -699,6 +696,29 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
           </button>
         </div>
       </div>
+      {outlineOn && !zen && (
+        <aside className="doc-outline" aria-label="目录">
+          <div className="row between">
+            <strong>目录</strong>
+            <button className="icon" aria-label="关闭目录" onClick={() => O(false)}>
+              <X />
+            </button>
+          </div>
+          {!outline.length && <p className="hint">在工具栏选择一级至六级标题来生成目录。</p>}
+          <div className="outline-list">
+            {outline.map((match, i) => (
+              <button
+                key={match.index}
+                style={{ paddingLeft: 8 + 12 * (match[1].length - 1) }}
+                onClick={() => gotoHeading(match, i)}
+              >
+                {plain(match[2])}
+              </button>
+            ))}
+          </div>
+        </aside>
+      )}
+      </div>
       {dialog === 'export' && <ExportDialog item={item} close={() => D('')} />}
       {dialog === 'find' && editor && (
         <FindReplace
@@ -706,6 +726,7 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
           raw={md ? raw : undefined}
           source={item.body}
           change={body}
+          place={place}
           close={() => D('')}
         />
       )}
@@ -839,33 +860,6 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
                 待关联 · {t.text}
               </button>
             ))}
-        </Modal>
-      )}
-      {dialog === 'outline' && (
-        <Modal title="目录" onClose={() => D('')}>
-          {!outline.length && <p className="hint">在工具栏选择一级至六级标题来生成目录。</p>}
-          {outline.map((match, i) => (
-            <button
-              className="list-action"
-              key={match.index}
-              style={{ paddingLeft: 10 * match[1].length }}
-              onClick={() => {
-                D('')
-                requestAnimationFrame(() => {
-                  if (raw.current) {
-                    raw.current.focus()
-                    raw.current.setSelectionRange(match.index!, match.index! + match[0].length)
-                    raw.current.scrollTop = item.body.slice(0, match.index).split('\n').length * 27 - 70
-                  } else
-                    panel.current
-                      ?.querySelectorAll('.prose :is(h1,h2,h3,h4,h5,h6)')
-                      [i]?.scrollIntoView({ block: 'center' })
-                })
-              }}
-            >
-              {plain(match[2])}
-            </button>
-          ))}
         </Modal>
       )}
     </div>

@@ -1,6 +1,7 @@
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { readFont, readLayout, fontStyle, layoutStyle } from './typesetting.ts'
+import { inkColor } from './writing.ts'
 
 export type DocumentSource = { title: string; body: string; assets: Record<string, string> }
 
@@ -56,14 +57,21 @@ export function documentBody(body: string, assets: DocumentSource['assets']) {
       'data-ink',
       'data-font',
       'data-layout',
+      'data-math',
     ],
     ALLOW_DATA_ATTR: false,
     ALLOW_ARIA_ATTR: false,
   })!
+  fragment.querySelectorAll<HTMLElement>('[data-math]').forEach((el) => {
+    if (el.tagName !== 'SPAN' || (el.dataset.math !== 'inline' && el.dataset.math !== 'block'))
+      el.removeAttribute('data-math')
+  })
   fragment.querySelectorAll('[src]:not(img)').forEach((el) => el.removeAttribute('src'))
-  fragment.querySelectorAll('[data-ink]').forEach((el) => {
-    if (el.tagName !== 'SPAN' || !/^(ocean|leaf|plum|rose|amber)$/.test(el.getAttribute('data-ink') || ''))
-      el.removeAttribute('data-ink')
+  fragment.querySelectorAll<HTMLElement>('[data-ink]').forEach((el) => {
+    const token = el.getAttribute('data-ink') || ''
+    const color = el.tagName === 'SPAN' ? inkColor(token) : undefined
+    if (!color) el.removeAttribute('data-ink')
+    else if (token.startsWith('hex-')) el.style.color = color
   })
   fragment.querySelectorAll<HTMLElement>('[data-font]').forEach((el) => {
     const font = el.dataset.font!

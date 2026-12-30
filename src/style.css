@@ -1151,16 +1151,6 @@ kbd {
   margin: auto;
   padding: 43px 40px 80px;
 }
-.doc-meta button {
-  color: var(--muted);
-  font-size: 13px;
-}
-.doc-meta button:hover {
-  color: var(--accent);
-}
-.doc-meta svg {
-  width: 16px;
-}
 .editor-bottom {
   margin-top: 24px;
   border-top: 1px solid var(--line);

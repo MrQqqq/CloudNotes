@@ -34,6 +34,7 @@
     "fflate": "^0.8.4",
     "htmlparser2": "10.0.0",
     "idb": "^8.0.4",
+    "katex": "^0.19.5",
     "lucide-react": "^1.96.0",
     "marked": "^18.4.5",
     "nodemailer": "^11.4.1",

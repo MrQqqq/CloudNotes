@@ -79,6 +79,7 @@ import './planner.css'
 import { Books } from './books'
 import './surfaces.css'
 import './writing.css'
+import 'katex/dist/katex.min.css'
 import './commandBar.css'
 
 const modifier = platform === 'macOS' || platform === 'iPadOS' || platform === 'iOS' ? '⌘' : 'Ctrl'

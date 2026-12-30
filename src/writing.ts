@@ -3,6 +3,25 @@ import { typography, spanEnd, readFont, readLayout } from './typesetting.ts'
 
 export const inks = { ocean: '#1265ae', leaf: '#09785d', plum: '#8052ae', rose: '#bc374e', amber: '#a5550d' }
 export type Ink = keyof typeof inks
+const inkNames = Object.keys(inks).join('|')
+const customInk = /^hex-([0-9a-f]{6})$/
+
+// Named inks stay stable in saved notes. Any other color is stored as hex-rrggbb.
+export function inkColor(value?: string | null) {
+  if (!value) return
+  if (Object.hasOwn(inks, value)) return inks[value as Ink]
+  const custom = customInk.exec(value)
+  return custom ? '#' + custom[1] : undefined
+}
+export function inkToken(input: string) {
+  let hex = input.trim().toLowerCase()
+  const short = /^#([0-9a-f]{3})$/.exec(hex)
+  if (short) hex = '#' + [...short[1]].map((digit) => digit + digit).join('')
+  const named = (Object.entries(inks) as [Ink, string][]).find(([, color]) => color === hex)
+  if (named) return named[0]
+  const full = /^#([0-9a-f]{6})$/.exec(hex)
+  return full ? 'hex-' + full[1] : undefined
+}
 
 // Only explicit, round-trippable markup can enter rich mode. Preserve unfamiliar Markdown in source mode.
 export function unsupported(s: string) {
@@ -10,6 +29,10 @@ export function unsupported(s: string) {
     invalid = false
   const rest = s
     .replace(/<\/?(?:mark|u|sup|sub)>|<br\s*\/?>/gi, '')
+    .replace(/<span data-math="(inline|block)">([\s\S]*?)<\/span>/g, (_tag, _kind, inner) => {
+      if (/[<>]/.test(inner)) invalid = true
+      return ''
+    })
     .replace(/<span data-(ink|font|layout)="([a-z0-9-]+)">|<\/span>/g, (tag, key, value) => {
       if (!key) {
         if (--spans < 0) invalid = true
@@ -19,7 +42,7 @@ export function unsupported(s: string) {
             ? readFont(value)
             : key === 'layout'
               ? readLayout(value)
-              : Object.hasOwn(inks, value))
+              : inkColor(value))
         )
           invalid = true
         spans++
@@ -35,7 +58,9 @@ export function unsupported(s: string) {
 function inline(name: 'mark' | 'sup' | 'sub' | 'ink') {
   const color = name === 'ink',
     tag = color ? 'span' : name
-  const open = color ? /^<span data-ink="(ocean|leaf|plum|rose|amber)">/ : new RegExp('^<' + tag + '>', 'i')
+  const open = color
+    ? new RegExp('^<span data-ink="(' + inkNames + '|hex-[0-9a-f]{6})">')
+    : new RegExp('^<' + tag + '>', 'i')
   return Mark.create({
     name,
     excludes: name === 'sup' || name === 'sub' ? 'sup sub' : name,
@@ -43,10 +68,17 @@ function inline(name: 'mark' | 'sup' | 'sub' | 'ink') {
       return color ? { ink: { default: 'ocean', parseHTML: (el) => el.getAttribute('data-ink') } } : {}
     },
     parseHTML() {
-      return color ? Object.keys(inks).map((c) => ({ tag: 'span[data-ink="' + c + '"]' })) : [{ tag }]
+      return color
+        ? [{ tag: 'span[data-ink]', getAttrs: (el) => (inkColor(el.getAttribute('data-ink')) ? null : false) }]
+        : [{ tag }]
     },
     renderHTML({ mark }) {
-      return color ? ['span', { 'data-ink': mark.attrs.ink }, 0] : [tag, 0]
+      if (!color) return [tag, 0]
+      const ink = String(mark.attrs.ink || '')
+      const value = inkColor(ink)
+      const attrs: Record<string, string> = { 'data-ink': ink }
+      if (value && ink.startsWith('hex-')) attrs.style = 'color:' + value
+      return ['span', attrs, 0]
     },
     parseMarkdown(token, h) {
       return h.applyMark(name, h.parseInline(token.tokens || []), color ? { ink: token.ink } : {})
@@ -123,6 +155,85 @@ export function replaceHits(editor: Editor, hits: Hit[], value: string) {
     else tr.delete(from, to)
   }
   editor.view.dispatch(tr.scrollIntoView())
+}
+
+// Paragraphs split on a blank line. A fenced block stays intact, including blank lines inside it.
+export function markdownBlocks(source: string) {
+  const blocks: { start: number; end: number }[] = []
+  let i = 0
+  let fence = ''
+  while (i < source.length) {
+    if (!fence && source[i] === '\n') {
+      i++
+      continue
+    }
+    const start = i
+    while (i < source.length) {
+      const lineEnd = source.indexOf('\n', i)
+      const end = lineEnd < 0 ? source.length : lineEnd
+      const line = source.slice(i, end)
+      const marker = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1]
+      if (fence) {
+        i = lineEnd < 0 ? source.length : lineEnd + 1
+        if (marker && line.trim() === marker && marker.startsWith(fence[0])) {
+          fence = ''
+          break
+        }
+        continue
+      }
+      if (marker) {
+        fence = marker
+        i = lineEnd < 0 ? source.length : lineEnd + 1
+        continue
+      }
+      if (!line.trim()) break
+      i = lineEnd < 0 ? source.length : lineEnd + 1
+    }
+    if (i > start) blocks.push({ start, end: i })
+    if (fence) break
+  }
+  return blocks
+}
+
+// A finished heading, list, quote or rule can render while the caret is still on that line.
+export function livePreviewLine(text: string) {
+  if (!text || text.includes('\n')) return false
+  return /^(#{1,6}[ \t]+\S.*|>[ \t]+\S.*|[-*+][ \t]+\S.*|\d+\.[ \t]+\S.*|(?:-{3,}|\*{3,}|_{3,})[ \t]*)$/.test(text)
+}
+
+// Source lines touched by the selection stay editable. Everything outside can render.
+export function editSpan(source: string, anchor: number, focus: number) {
+  const from = Math.max(0, Math.min(anchor, focus, source.length))
+  const to = Math.min(source.length, Math.max(anchor, focus))
+  return { start: liveCaret(source, from).start, end: Math.max(liveCaret(source, from).start, liveCaret(source, to).end) }
+}
+
+// The line that holds the caret stays editable. A newline puts the finished line into the rendered note.
+export function liveCaret(source: string, caret: number) {
+  const at = Math.max(0, Math.min(caret, source.length))
+  let fence = ''
+  let fenceStart = 0
+  let i = 0
+  while (i <= source.length) {
+    const nl = source.indexOf('\n', i)
+    const end = nl < 0 ? source.length : nl
+    const line = source.slice(i, end)
+    const marker = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1]
+    if (fence) {
+      if (marker && line.trim() === marker && marker.startsWith(fence[0])) fence = ''
+    } else if (marker) {
+      fence = marker
+      fenceStart = i
+    }
+    const onLine = nl < 0 ? at >= i && at <= end : at >= i && at <= end
+    if (onLine) {
+      if (fence) return { start: fenceStart, end: source.length }
+      return { start: i, end }
+    }
+    if (nl < 0) return { start: source.length, end: source.length }
+    i = end + 1
+  }
+  return { start: source.length, end: source.length }
 }
 
 export function headings(text: string) {

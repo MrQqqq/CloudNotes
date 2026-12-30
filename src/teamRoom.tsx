@@ -26,9 +26,10 @@ import { TableKit } from '@tiptap/extension-table'
 import Image from '@tiptap/extension-image'
 import Placeholder from '@tiptap/extension-placeholder'
 import { blank, put, notify, plain } from './data'
-import { DocumentTitle, Preview } from './ui'
+import { DocumentTitle, MarkdownField, Preview } from './ui'
 import { exportDoc } from './files'
 import { unsupported, writingMarks } from './writing'
+import { math } from './formula'
 import { EditorTools, TableTools, FindReplace } from './writerTools'
 import { ExportDialog } from './exportDialog'
 import { useRoom, roles, canWrite, type Location, type Section, type Session } from './teamClient'
@@ -52,6 +53,7 @@ function RichBody({ s, discuss, menus }: { s: Session; discuss: (quote: string) 
         undoRedo: false,
       }),
       ...writingMarks,
+      math,
       TaskList,
       TaskItem,
       TableKit,
@@ -392,14 +394,15 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
                   引用评论
                 </button>
               </EditorTools>
-              <textarea
-                ref={s.body}
-                aria-label="协作 Markdown 源码"
-                placeholder="输入 Markdown…"
+              <MarkdownField
+                field={s.body}
+                body={doc.body}
+                assets={s.assets}
                 className="markdown team-raw"
-                value={doc.body}
+                label="协作 Markdown 源码"
+                placeholder="输入 Markdown…"
                 maxLength={1000000}
-                onChange={(e) => s.edit({ body: e.target.value })}
+                onChange={(value) => s.edit({ body: value })}
               />
             </>
           ) : (
