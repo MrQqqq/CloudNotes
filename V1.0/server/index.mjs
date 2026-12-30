@@ -114,7 +114,7 @@ export function createApp({ home = process.env.XY_DATA || resolve(root, 'data'),
     req.s = s
     next()
   }
-  app.get('/api/health', (req, res) => res.json({ app: 'cloudnotes', version: '2.1.0' }))
+  app.get('/api/health', (req, res) => res.json({ app: 'cloudnotes', version: '2.2.0' }))
   const apk = resolve(root, 'downloads', 'CloudNotes.apk')
   app.get('/downloads/CloudNotes.apk', (req, res) => {
     if (!existsSync(apk)) return res.status(404).end()
@@ -457,7 +457,7 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     }
   }
   const listener = service.listen(port, host, () => {
-    console.log('CloudNotes 2.1  ' + url)
+    console.log('CloudNotes 2.2  ' + url)
     if (desktop) {
       console.log('请保留这个窗口，关闭窗口会停止服务。')
       openPage()

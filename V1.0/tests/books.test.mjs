@@ -69,7 +69,7 @@ test('书架按空间隔离，进度和书签可恢复，删除后旧阅读窗�
   const mine = await insertBook('account', 'a1', novel)
   assert.deepEqual(await shelf('other'), [])
   assert.equal(await loadChapters('other', 'a1'), undefined)
-  const point = { index: 1, ratio: 0.5 }
+  const point = { index: 1, ratio: 0.5, anchor: 6 }
   const saved = {
     ...mine,
     ...point,

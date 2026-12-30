@@ -290,6 +290,7 @@ dialog.reader[open] {
   border-top: 1px solid #89847e29;
 }
 .reader > footer button {
+  font-variant-numeric: tabular-nums;
   gap: 2px;
   min-height: 38px;
   font-size: 13px;
@@ -304,21 +305,65 @@ dialog.reader[open] {
   height: 2px;
   background: #89847e29;
 }
-.reader-scroll {
+.reader-stage {
+  position: relative;
   flex: 1;
   min-height: 0;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--sheet);
+}
+.reader-percent {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.78;
+}
+.reader-scroll {
+  position: absolute;
+  inset: 0;
+  background: var(--sheet);
   overflow-y: auto;
   outline: 0;
   overscroll-behavior: contain;
-}
-.reader-scroll {
+  overflow-anchor: none;
   scrollbar-width: thin;
   scrollbar-color: #8885 transparent;
 }
-.reader-scroll article {
+.reader-leaf {
   margin: auto;
   max-width: 780px;
   padding: clamp(28px, 5vw, 60px) clamp(21px, 5vw, 44px);
+}
+.reader-scroll.paged {
+  overflow: hidden;
+  touch-action: pinch-zoom;
+}
+.paged .reader-leaf {
+  height: 100%;
+  padding-block: clamp(10px, 3dvh, 32px) clamp(6px, 1.5dvh, 16px);
+}
+.paged .reader-window {
+  height: 100%;
+  overflow: hidden;
+  overflow: clip;
+}
+.paged article {
+  height: 100%;
+  column-count: 1;
+  column-fill: auto;
+  column-gap: 0;
+}
+.paged h1 {
+  break-after: avoid-column;
+}
+.paged p {
+  widows: 1;
+  orphans: 1;
+}
+.paged p:last-child {
+  margin-bottom: 0;
+}
+.reader-scroll article {
   font:
     var(--reading-size)/var(--reading-line) XYSerif,
     'Noto Serif SC',
@@ -365,6 +410,129 @@ dialog.reader[open] {
 .paper-options [aria-pressed='true'] {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
+}
+.reader .reader-settings .primary {
+  min-height: 40px;
+}
+.reader .reader-settings {
+  gap: 16px;
+}
+.reader-settings h3 {
+  font-size: 14px;
+  margin: 0 0 9px;
+}
+.reader-settings label {
+  font-size: 14px;
+}
+.reader-settings input[type='range'] {
+  width: 100%;
+}
+.reader-settings .turn-tap {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-direction: row;
+  cursor: pointer;
+  font-weight: 400;
+  margin: 9px 0 0;
+  font-size: 13px;
+}
+.turn-tap input {
+  margin: 0;
+}
+.turn-method small {
+  margin-top: 8px;
+}
+.turn-choices,
+.turn-effects {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+.turn-choices button,
+.turn-effects button {
+  color: var(--sub);
+  background: var(--well);
+  font-size: 13px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  min-height: 41px;
+  transition:
+    background 0.16s,
+    border-color 0.16s;
+  position: relative;
+}
+.turn-choices button {
+  flex-direction: column;
+  gap: 7px;
+  padding: 13px 0 10px;
+}
+.turn-choices button svg {
+  width: 21px;
+  height: 21px;
+  stroke-width: 1.7;
+}
+.turn-choices button .turn-selected {
+  position: absolute;
+  top: 5px;
+  right: 4px;
+  height: 12px;
+  width: 12px;
+  stroke-width: 3;
+}
+.reader-settings :is(.turn-choices, .turn-effects) [aria-pressed='true'] {
+  background: var(--soft);
+  color: var(--accent);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.reader-settings .turn-reduced {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reader-settings .turn-reduced {
+    display: block;
+    margin-top: 6px;
+  }
+  .turn-choices button,
+  .turn-effects button {
+    transition: none;
+  }
+}
+@media (max-width: 390px) {
+  .reader-settings .turn-choices button,
+  .reader-settings .turn-effects button {
+    font-size: 12px;
+  }
+  .turn-choices,
+  .turn-effects {
+    gap: 4px;
+  }
+  .reader .reader-settings {
+    gap: 13px;
+  }
+}
+@media (max-width: 345px) {
+  .turn-choices .turn-selected {
+    display: none;
+  }
+  .reader-settings .turn-choices button,
+  .reader-settings .turn-effects button {
+    font-size: 11px;
+  }
+}
+.reader .chapter-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--muted);
+  margin: -6px 0 10px;
+}
+.chapter-links button {
+  min-height: 36px;
+  gap: 3px;
+  color: var(--accent);
 }
 .reader-list {
   max-height: 49dvh;

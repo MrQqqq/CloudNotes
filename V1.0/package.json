@@ -1,6 +1,6 @@
 {
   "name": "cloudnotes",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "CloudNotes · 个人文档与计划",
   "scripts": {
     "start": "node --env-file-if-exists=.env server/index.mjs",

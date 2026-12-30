@@ -461,7 +461,7 @@ export function Settings({ close, login }: { close: () => void; login: () => voi
               )}
             </>
           )}
-          <p className="hint">CloudNotes 2.1.0 · 当前空间 {Object.keys(s.entries).length} 条记录</p>
+          <p className="hint">CloudNotes 2.2.0 · 当前空间 {Object.keys(s.entries).length} 条记录</p>
         </>
       )}
       {tab === '同步服务地址' && <ServerForm />}

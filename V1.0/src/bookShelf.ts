@@ -1,7 +1,8 @@
 import { openDB, type DBSchema } from 'idb'
 import type { Novel, Chapter } from './bookFormat.ts'
 
-export type Point = { index: number; ratio: number }
+// Old positions only have a scroll ratio. New positions also track the text through reflow.
+export type Point = { index: number; ratio: number; anchor?: number }
 type Mark = Point & { id: string; snippet: string }
 export type Book = Point &
   Omit<Novel, 'chapters'> & {

@@ -21,6 +21,9 @@ import { readBook, type Novel, type Chapter } from './bookFormat'
 import { uid, current, blank, put } from './data'
 import { Modal, errorMsg } from './ui'
 import { Artwork } from './desk'
+import { useTurnSettings, TurnSettings } from './TurnSettings'
+import { usePageTurn } from './usePageTurn'
+import { indexText, columnOf, pageAtRatio, stepPage, type Step, type View } from './pageTurn'
 import './books.css'
 
 const example: Novel = {
@@ -188,7 +191,9 @@ export function Books({ space }: { space: string }) {
             <p>{recent.chapter}</p>
             <button
               className="primary"
-              onClick={() => void read(recent.progress === 100 ? { ...recent, index: 0, ratio: 0 } : recent)}
+              onClick={() =>
+                void read(recent.progress === 100 ? { ...recent, index: 0, ratio: 0, anchor: 0 } : recent)
+              }
             >
               <BookOpenText />
               {recent.progress === 100 ? '重新阅读' : '继续阅读'}
@@ -302,7 +307,11 @@ function Reader({
 }) {
   const reader = useRef<HTMLDialogElement>(null),
     pane = useRef<HTMLElement>(null)
-  const [point, go] = useState<Point & { hit?: string }>({ index: book.index, ratio: book.ratio })
+  const [point, go] = useState<Point & { hit?: string }>({
+    index: book.index,
+    ratio: book.ratio,
+    anchor: book.anchor,
+  })
   const [panel, show] = useState(''),
     [query, Q] = useState(''),
     [indexTab, tab] = useState('目录')
@@ -337,27 +346,53 @@ function Reader({
       }),
     [chapter, point.hit],
   )
-  const start = useRef([0, 0])
+
   const [quote, select] = useState('')
+  const settings = useTurnSettings()
+  const paged = settings.mode !== 'scroll'
+  const { transition, reset, events } = usePageTurn(
+    pane,
+    settings.mode,
+    settings.effect,
+    settings.alsoTap,
+    flip,
+  )
+  const [view, setView] = useState<View>({ page: 0, pages: 1 })
+  const pageRef = useRef(view)
+  const restoredScroll = useRef<number | null>(null)
+  const [markedId, setMarkedId] = useState<string>()
+  const body = useRef<HTMLElement>(null)
+  const text = useRef<ReturnType<typeof indexText> | null>(null)
   function save() {
     clearTimeout(timer.current)
     const copy = last.current
     void saveBook(space, copy).catch(() => message('进度保存失败，请检查本机空间'))
   }
-  function sync(force = false, marks = last.current.marks) {
+  function sync(force = false, marks = last.current.marks, keepAnchor?: number) {
     const el = pane.current
-    if (!el) return
+    if (!el || !text.current) return
+    const { page, pages } = pageRef.current
     const range = el.scrollHeight - el.clientHeight
-    const ratio = range <= 1 ? 0 : Math.max(0, Math.min(1, el.scrollTop / range))
-    const reachedEnd = range <= 1 || el.scrollTop >= range - 1
-    const progress = Math.min(
-      100,
-      Math.floor(((point.index + (reachedEnd ? 1 : ratio)) * 100) / chapters.length),
-    )
+    const ratio = paged
+      ? page / Math.max(1, pages - 1)
+      : range <= 1
+        ? 0
+        : Math.max(0, Math.min(1, el.scrollTop / range))
+    const fraction = paged ? (page + 1) / pages : range <= 1 || el.scrollTop >= range - 1 ? 1 : ratio
+    const progress = Math.min(100, Math.floor(((point.index + fraction) * 100) / chapters.length))
+    const anchor = keepAnchor ?? text.current.firstVisible(el, paged)
+    const marked = marks.find((m) => {
+      if (m.index !== point.index) return false
+      if (!paged) return m.anchor === anchor || Math.abs(m.ratio - ratio) < 0.012
+      if (m.anchor == null) return pageAtRatio(m.ratio, pages) === page
+      return columnOf(body.current!, text.current!.rectAt(m.anchor), pages) === page
+    })
+    setMarkedId(marked?.id)
     const next = {
       ...last.current,
       index: point.index,
       ratio,
+      anchor,
       progress,
       stamp: Date.now(),
       chapter: chapter.title,
@@ -389,51 +424,111 @@ function Reader({
       document.body.style.overflow = old
     }
   }, [])
-  useLayoutEffect(() => {
-    const el = pane.current!
-    const ratio = point.ratio
-    el.scrollTop = ratio * (el.scrollHeight - el.clientHeight)
-    if (point.hit) el.querySelector('mark')?.scrollIntoView({ block: 'center' })
-    sync(true)
-    select('')
-  }, [point])
-  // Keep the reader near the same passage after changing the type size or rotating the phone.
-  useLayoutEffect(() => {
-    const el = pane.current!
-    function realign() {
-      el.scrollTop = last.current.ratio * (el.scrollHeight - el.clientHeight)
-      sync()
-    }
-    realign()
-    window.addEventListener('resize', realign)
-    return () => window.removeEventListener('resize', realign)
-  }, [size, line, point])
-  function jump(index: number, ratio = 0, hit?: string) {
-    if (index < 0 || index >= chapters.length) return
-    show('')
-    go({ index, ratio, hit })
+  function showPage(page: number, pages: number) {
+    const article = body.current!
+    article.style.transform = paged ? 'translate3d(' + -page * 100 + '%,0,0)' : ''
+    pageRef.current = { page, pages }
+    setView(pageRef.current)
   }
-  function flip(n: number) {
+  function layout(place: Point, hit?: string) {
+    const el = pane.current!,
+      article = body.current!
+    const mark = hit ? article.querySelector('mark')?.getClientRects()[0] : null
+    const target = mark ?? (place.anchor != null ? text.current!.rectAt(place.anchor) : null)
+    if (paged) {
+      restoredScroll.current = null
+      el.scrollTop = 0
+      const pages = Math.max(
+        1,
+        Math.round(article.scrollWidth / Math.max(1, article.getBoundingClientRect().width)),
+      )
+      showPage(target ? columnOf(article, target, pages) : pageAtRatio(place.ratio, pages), pages)
+    } else {
+      showPage(0, 1)
+      el.scrollTop =
+        target && (mark || place.anchor !== 0)
+          ? el.scrollTop + target.top - el.getBoundingClientRect().top - (mark ? el.clientHeight * 0.38 : 0)
+          : place.ratio * (el.scrollHeight - el.clientHeight)
+      // A clamped programmatic scroll at the end of a chapter must not replace the chosen word.
+      restoredScroll.current = el.scrollTop
+    }
+    sync(true, last.current.marks, mark ? undefined : place.anchor)
+  }
+  const laidOut = useRef<typeof point | null>(null)
+  useLayoutEffect(() => {
+    const changed = point !== laidOut.current
+    if (changed) {
+      text.current = indexText(body.current!)
+      laidOut.current = point
+      select('')
+    }
+    layout(changed ? point : last.current, changed ? point.hit : undefined)
+    // Reflow at the saved word after rotation or a change in the available area.
+    const paneEl = pane.current!
+    let w = paneEl.clientWidth,
+      h = paneEl.clientHeight
+    const realign = () => {
+      if (w === paneEl.clientWidth && h === paneEl.clientHeight) return
+      w = paneEl.clientWidth
+      h = paneEl.clientHeight
+      reset()
+      layout(last.current)
+    }
+    const observer = new ResizeObserver(realign)
+    observer.observe(paneEl)
+    const fontsLoaded = () => layout(last.current)
+    document.fonts?.addEventListener('loadingdone', fontsLoaded)
+    return () => {
+      observer.disconnect()
+      document.fonts?.removeEventListener('loadingdone', fontsLoaded)
+    }
+  }, [size, line, paged, point])
+  function jump(index: number, ratio = 0, hit?: string, anchor?: number) {
+    if (index < 0 || index >= chapters.length) return
+    if (!panel && index !== point.index) transition(index > point.index ? 1 : -1)
+    show('')
+    go({ index, ratio, hit, anchor })
+  }
+  function flip(direction: Step) {
+    if (panel || window.getSelection()?.toString()) return
     const el = pane.current!
-    if (n > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 3) {
-      if (point.index === chapters.length - 1) message('已读完本书')
-      else jump(point.index + 1)
-    } else if (n < 0 && el.scrollTop <= 2) jump(point.index - 1, 1)
-    else el.scrollBy({ top: n * Math.max(60, el.clientHeight - line * size), behavior: 'instant' })
+    if (!paged) {
+      if (
+        (direction > 0 && el.scrollTop + el.clientHeight < el.scrollHeight - 2) ||
+        (direction < 0 && el.scrollTop > 2)
+      ) {
+        const smooth =
+          settings.effect !== 'none' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        el.scrollBy({
+          top: direction * Math.max(60, el.clientHeight - line * size),
+          behavior: smooth ? 'smooth' : 'instant',
+        })
+        return
+      }
+    }
+    const dest = stepPage(point.index, chapters.length, pageRef.current, direction)
+    if (!dest) {
+      message(direction === 1 ? '已读完本书' : '已经是第一页')
+      return
+    }
+    if (dest.index !== point.index) {
+      jump(dest.index, dest.page === -1 ? 1 : 0)
+      return
+    }
+    transition(direction)
+    showPage(dest.page, pageRef.current.pages)
+    sync(true)
   }
   function toggleMark() {
     const marks = state.marks
-    const existing = marks.find((m) => m.index === state.index && Math.abs(m.ratio - state.ratio) < 0.012)
-    const el = pane.current!
-    const snippet =
-      Array.from(el.querySelectorAll('p'))
-        .find((p) => p.getBoundingClientRect().bottom > el.getBoundingClientRect().top + 8)
-        ?.textContent?.slice(0, 45) || chapter.title
+    const existing = marks.find((m) => m.id === markedId)
+    const anchor = paged ? text.current!.firstVisible(pane.current!, true) : (state.anchor ?? 0)
+    const snippet = text.current!.excerpt(anchor) || chapter.title
     sync(
       true,
       existing
         ? marks.filter((m) => m.id !== existing.id)
-        : [...marks, { index: state.index, ratio: state.ratio, snippet, id: uid() }],
+        : [...marks, { index: state.index, ratio: state.ratio, anchor, snippet, id: uid() }],
     )
     message(existing ? '已移除书签' : '已添加书签')
   }
@@ -454,7 +549,7 @@ function Reader({
     document.addEventListener('selectionchange', pick)
     return () => document.removeEventListener('selectionchange', pick)
   }, [])
-  const mark = state.marks.some((m) => m.index === state.index && Math.abs(m.ratio - state.ratio) < 0.012)
+  const mark = !!markedId
   const found = useMemo(() => {
     if (panel !== 'index' || indexTab !== '目录') return []
     const term = query.trim()
@@ -473,10 +568,22 @@ function Reader({
         else exit()
       }}
       onKeyDown={(e) => {
-        if (panel || e.target instanceof HTMLInputElement) return
-        if (['ArrowRight', 'ArrowLeft', 'PageUp', 'PageDown'].includes(e.key)) {
+        if (
+          panel ||
+          e.target instanceof HTMLInputElement ||
+          e.altKey ||
+          e.ctrlKey ||
+          e.metaKey ||
+          e.shiftKey ||
+          window.getSelection()?.toString()
+        )
+          return
+        if (
+          ['ArrowRight', 'ArrowLeft', 'PageUp', 'PageDown'].includes(e.key) ||
+          (paged && ['ArrowUp', 'ArrowDown'].includes(e.key))
+        ) {
           e.preventDefault()
-          flip(['ArrowRight', 'PageDown'].includes(e.key) ? 1 : -1)
+          flip(['ArrowRight', 'ArrowDown', 'PageDown'].includes(e.key) ? 1 : -1)
         }
       }}
     >
@@ -485,6 +592,7 @@ function Reader({
           <ArrowLeft />
         </button>
         <strong>{book.title}</strong>
+        {paged && <span className="reader-percent">{state.progress}%</span>}
         <button
           className="icon"
           aria-label="目录与书签"
@@ -511,44 +619,56 @@ function Reader({
       <span className="book-bar">
         <i style={{ width: state.progress + '%' }} />
       </span>
-      <section
-        className="reader-scroll"
-        tabIndex={0}
-        ref={pane}
-        onScroll={() => sync()}
-        style={{ '--reading-size': size + 'px', '--reading-line': line } as CSSProperties}
-        onTouchStart={(e) => {
-          start.current = [e.touches[0].clientX, e.touches[0].clientY]
-        }}
-        onTouchEnd={(e) => {
-          if (e.changedTouches.length !== 1 || window.getSelection()?.toString()) return
-          const dx = e.changedTouches[0].clientX - start.current[0],
-            dy = e.changedTouches[0].clientY - start.current[1]
-          if (Math.abs(dx) > 75 && Math.abs(dx) > 2 * Math.abs(dy)) flip(dx > 0 ? -1 : 1)
-        }}
-      >
-        <article key={point.index}>
-          <h1>{chapter.title}</h1>
-          {paragraphs}
-          <button
-            className="next-chapter"
-            onClick={() => {
-              if (point.index !== chapters.length - 1) return jump(point.index + 1)
-              last.current = { ...last.current, progress: 100, ratio: 1, stamp: Date.now() }
-              exit()
-            }}
-          >
-            {point.index === chapters.length - 1
-              ? '全书完 · 返回书架'
-              : '下一章 · ' + chapters[point.index + 1]?.title}
-            <ChevronRight />
-          </button>
-        </article>
-      </section>
+      <div className="reader-stage">
+        <section
+          className={'reader-scroll' + (paged ? ' paged' : '')}
+          tabIndex={0}
+          ref={pane}
+          aria-label="阅读正文"
+          {...events}
+          onScroll={
+            paged
+              ? undefined
+              : (e) => {
+                  if (restoredScroll.current === e.currentTarget.scrollTop) return
+                  restoredScroll.current = null
+                  sync()
+                }
+          }
+          style={{ '--reading-size': size + 'px', '--reading-line': line } as CSSProperties}
+        >
+          <div className="reader-leaf">
+            <div className="reader-window">
+              <article ref={body} key={point.index}>
+                <h1>{chapter.title}</h1>
+                {paragraphs}
+                {!paged && (
+                  <button
+                    className="next-chapter"
+                    onClick={() => {
+                      if (point.index !== chapters.length - 1) return jump(point.index + 1)
+                      last.current = { ...last.current, progress: 100, ratio: 1, stamp: Date.now() }
+                      exit()
+                    }}
+                  >
+                    {point.index === chapters.length - 1
+                      ? '全书完 · 返回书架'
+                      : '下一章 · ' + chapters[point.index + 1]?.title}
+                    <ChevronRight />
+                  </button>
+                )}
+              </article>
+            </div>
+          </div>
+        </section>
+      </div>
       <footer>
-        <button disabled={point.index === 0} onClick={() => jump(point.index - 1)}>
+        <button
+          disabled={point.index === 0 && (!paged || view.page === 0)}
+          onClick={() => (paged ? flip(-1) : jump(point.index - 1))}
+        >
           <ChevronLeft />
-          上一章
+          {paged ? '上一页' : '上一章'}
         </button>
         <button
           onClick={() => {
@@ -557,10 +677,14 @@ function Reader({
             show('index')
           }}
         >
-          {point.index + 1} / {chapters.length} 章 · {state.progress}%
+          {point.index + 1} / {chapters.length} 章 ·{' '}
+          {paged ? view.page + 1 + ' / ' + view.pages + ' 页' : state.progress + '%'}
         </button>
-        <button disabled={point.index === chapters.length - 1} onClick={() => jump(point.index + 1)}>
-          下一章
+        <button
+          disabled={!paged && point.index === chapters.length - 1}
+          onClick={() => (paged ? flip(1) : jump(point.index + 1))}
+        >
+          {paged ? '下一页' : '下一章'}
           <ChevronRight />
         </button>
       </footer>
@@ -599,6 +723,21 @@ function Reader({
       )}
       {panel === 'index' && (
         <Modal title="目录与书签" onClose={() => show('')}>
+          {paged && (
+            <div className="chapter-links">
+              <button disabled={point.index === 0} onClick={() => jump(point.index - 1)}>
+                <ChevronLeft />
+                上一章
+              </button>
+              <span>
+                {point.index + 1} / {chapters.length} 章
+              </span>
+              <button disabled={point.index === chapters.length - 1} onClick={() => jump(point.index + 1)}>
+                下一章
+                <ChevronRight />
+              </button>
+            </div>
+          )}
           <div className="switch full">
             {['目录', '书签'].map((t) => (
               <button key={t} aria-pressed={t === indexTab} onClick={() => tab(t)}>
@@ -639,7 +778,10 @@ function Reader({
             ) : (
               state.marks.map((m) => (
                 <div className="row" key={m.id}>
-                  <button className="list-action grow" onClick={() => jump(m.index, m.ratio)}>
+                  <button
+                    className="list-action grow"
+                    onClick={() => jump(m.index, m.ratio, undefined, m.anchor)}
+                  >
                     <span>
                       {chapters[m.index].title}
                       <small>{m.snippet}</small>
@@ -665,7 +807,8 @@ function Reader({
       )}
       {panel === 'font' && (
         <Modal title="阅读设置" onClose={() => show('')}>
-          <div className="stack">
+          <div className="stack reader-settings">
+            <TurnSettings settings={settings} />
             <label>
               字号 · {size}
               <input
