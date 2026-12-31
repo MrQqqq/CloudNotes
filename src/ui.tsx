@@ -19,6 +19,7 @@ import { documentBody } from './document'
 import { openBody } from './richOpen'
 
 import { overdue } from './calendar'
+import { repeatLabel } from './planRecurrence'
 import {
   type Item,
   type Task,
@@ -491,6 +492,19 @@ export function TaskRow({
         </button>
         <div className="meta">
           {t.detached ? <span className="warning">待重新关联</span> : null}
+          {t.priority ? (
+            <span className={'priority-badge p' + t.priority}>
+              P{t.priority}{' '}
+              {t.priority === 1
+                ? '重要紧急'
+                : t.priority === 2
+                  ? '重要不紧急'
+                  : t.priority === 3
+                    ? '紧急不重要'
+                    : '不重要不紧急'}
+            </span>
+          ) : null}
+          {t.repeat ? <span className="repeat-mark">{repeatLabel(t.repeat)}</span> : null}
           {item.kind !== 'task' && (
             <button onClick={() => open(item.id, t.id)} className="source">
               <ArrowUpRight />

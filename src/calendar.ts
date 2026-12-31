@@ -50,6 +50,7 @@ export function plannedForWeek(t: Schedule & Pick<Task, 'goal'>, start: string, 
 }
 export function taskInView(t: Plan, filter: string, day: string, today = iso()) {
   if (filter === '我的分工') return false
+  if (filter === '四象限') return true
   if (filter === '未安排') return !t.date && !t.due
   if (filter === '未来 7 天') return overlaps(t, shift(today, 1), shift(today, 7))
   if (filter === '本周') return plannedForWeek(t, monday(day), shift(monday(day), 6))

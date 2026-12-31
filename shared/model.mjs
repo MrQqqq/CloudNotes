@@ -1,6 +1,11 @@
 import { z } from 'zod'
 export const key = z.string().regex(/^[\w-]{1,90}$/)
 const day = z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/)
+export const repeatSchema = z.object({
+  kind: z.enum(['daily', 'weekdays', 'weekly', 'monthly', 'interval']),
+  n: z.number().int().min(1).max(365).optional(),
+  unit: z.enum(['day', 'week']).optional(),
+})
 export const taskSchema = z.object({
   id: key,
   text: z.string().min(1).max(5000),
@@ -13,6 +18,11 @@ export const taskSchema = z.object({
   whole: z.boolean().optional(),
   detached: z.boolean().optional(),
   goal: day.optional(),
+  priority: z.number().int().min(1).max(4).optional(),
+  repeat: repeatSchema.optional(),
+  lastDone: day.optional(),
+  doneCount: z.number().int().nonnegative().optional(),
+  anchor: key.optional(),
 })
 export const schema = z.object({
   id: key,
@@ -37,10 +47,27 @@ export const schema = z.object({
   ),
   position: z.number().nonnegative().optional(),
 })
+const ANCHOR_TAIL =
+  /(?:\s*<!--\s*cn:([\w-]{1,90})\s*-->|\s*&lt;!--\s*cn:([\w-]{1,90})\s*--&gt;)\s*$/i
+export function splitAnchor(raw) {
+  const text = String(raw || '')
+  const m = text.match(ANCHOR_TAIL)
+  if (!m) return { raw: text.trim(), anchor: '' }
+  return { raw: text.slice(0, m.index).trim(), anchor: m[1] || m[2] || '' }
+}
+export function joinAnchor(raw, anchor) {
+  const clean = splitAnchor(raw).raw
+  return anchor ? clean + ' <!--cn:' + anchor + '-->' : clean
+}
+export function stripAnchors(source) {
+  return String(source || '')
+    .replace(/\s*<!--\s*cn:[\w-]{1,90}\s*-->/gi, '')
+    .replace(/\s*&lt;!--\s*cn:[\w-]{1,90}\s*--&gt;/gi, '')
+}
 export function visibleTitle(item) {
   return (
     item.title.trim() ||
-    item.body
+    stripAnchors(item.body)
       .replace(/<\/?(?:u|mark|sup|sub|span)>|<span data-(?:ink|font|layout)="[a-z0-9-]+">/gi, '')
       .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
       .trim()
@@ -65,7 +92,15 @@ export function rowsOf(md) {
       return
     }
     const m = line.match(/^(\s*[-+*]\s+\[)([ xX])(\]\s+)(.*)$/)
-    if (m) rows.push({ line: n, raw: m[4].trim(), done: m[2] !== ' ' })
+    if (m) {
+      const parsed = splitAnchor(m[4])
+      rows.push({
+        line: n,
+        raw: parsed.raw,
+        done: m[2] !== ' ',
+        ...(parsed.anchor ? { anchor: parsed.anchor } : {}),
+      })
+    }
   })
   return rows
 }

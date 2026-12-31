@@ -6,6 +6,7 @@ export function unsupported(s: string) {
   let spans = 0,
     invalid = false
   const rest = s
+    .replace(/<!--\s*cn:[\w-]{1,90}\s*-->/gi, '')
     .replace(/<\/?(?:mark|u|sup|sub)>|<br\s*\/?>/gi, '')
     .replace(/<span data-math="(inline|block)">([\s\S]*?)<\/span>/g, (_tag, _kind, inner) => {
       if (/[<>]/.test(inner)) invalid = true
@@ -50,7 +51,10 @@ export function readyRich(source: string) {
   const { text, fences } = protectFences(source.replace(/\r\n/g, '\n'))
   let next = text
     .replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => mathMarkup(String(tex).trim(), 'block'))
-    .replace(/<!--([\s\S]*?)-->/g, (_, note) => String(note).trim())
+    .replace(/<!--([\s\S]*?)-->/g, (_, note) => {
+      const text = String(note).trim()
+      return /^cn:[\w-]{1,90}$/.test(text) ? '<!--' + text + '-->' : text
+    })
     .replace(/^\s*:::\w*[^\n]*$/gm, '')
     .replace(/\[\^([^\]]+)\]/g, '[$1]')
     .replace(/<\/?([a-z][\w:-]*)\b[^>]*>/gi, (tag, name) => {

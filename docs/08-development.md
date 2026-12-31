@@ -57,7 +57,7 @@ npm run build
 npm test
 node --test tests/team.test.mjs tests/client.test.mjs
 node --test tests/books.test.mjs tests/pageTurn.test.mjs tests/ebook.test.mjs
-node --test tests/api.test.mjs tests/calendar.test.mjs tests/android.test.mjs
+node --test tests/api.test.mjs tests/calendar.test.mjs tests/plan.test.mjs tests/android.test.mjs
 ```
 
 测试夹具在 `.verify/` 创建独立目录，绑定随机回环端口，使用测试账号及模拟浏览器存储。查看汇总中的 `pass`、`fail` 和 `skipped`，不能仅凭退出码判断全覆盖。
@@ -67,6 +67,7 @@ node --test tests/api.test.mjs tests/calendar.test.mjs tests/android.test.mjs
 | `api.test.mjs` | 8 | 快照过滤、个人保存幂等、设备、分享、提醒、跨页拉取、临时连接、网页资源 |
 | `client.test.mjs` | 4 | 访客迁移、断网重开、丢响应、无效修改恢复、清单重排 |
 | `calendar.test.mjs` | 10 | 月历周界、闰日、月度去重、提醒、周目标和团队计划 |
+| `plan.test.mjs` | 6 | 重复任务推进、优先级与四象限、日历导入导出、番茄钟记录、清单锚点 |
 | `team.test.mjs` | 5 | 权限、三端并发、指派、归档、降权、中文表情与重发 |
 | `library.test.mjs` | 5 | 分段、隔离、去重、冲突、来源过滤、断网与云端移除 |
 | `formats.test.mjs` | 15 | 多格式导入、损坏与受保护文件检查、正文上传下载 |
