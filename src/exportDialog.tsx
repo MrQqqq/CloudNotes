@@ -21,7 +21,7 @@ import fontLicense from '@fontsource/noto-sans-sc/LICENSE?raw'
 const options = [
   ['docx', 'Word', '可编辑的图文与表格', FileText, '#205bb2'],
   ['pdf', 'PDF', 'A4 分页，可搜索文字', FileType, '#b33446'],
-  ['md', 'Markdown', '原始源码，带图打包 ZIP', FilePenLine, '#315379'],
+  ['md', 'Markdown', '将普通文档转换为 MD 文件，图片随包导出', FilePenLine, '#315379'],
   ['html', 'HTML', '内嵌图片，离线网页', FileCode2, '#a8540f'],
   ['epub', 'EPUB', '带章节目录的电子书', BookOpen, '#7653aa'],
   ['txt', 'TXT', '纯文字，保留清单状态', File, '#4b6772'],

@@ -28,6 +28,13 @@ export function safeName(input: string) {
   )
 }
 
+/** The editor stores rich documents as Markdown, so every normal document can
+ * be exported through the same portable Markdown representation. */
+export function markdownSource(doc: Pick<DocumentSource, 'title' | 'body'>, includeTitle: boolean) {
+  const heading = includeTitle && doc.title.trim() ? doc.title.trim() : ''
+  return (heading ? '# ' + heading.replace(/[\\\x60*_{}\[\]()<>#+.!|~]/g, '\\$&') + '\n\n' : '') + doc.body
+}
+
 export async function exportFile(doc: DocumentSource, format: Format, input: string, includeTitle: boolean) {
   const stem = safeName(input)
   const title = doc.title.trim() || stem
@@ -37,8 +44,7 @@ export async function exportFile(doc: DocumentSource, format: Format, input: str
     return { name: stem + '.' + ext, type: mime[ext], data }
   }
   if (format === 'md') {
-    const text =
-      (heading ? '# ' + heading.replace(/[\\\x60*_{}\[\]()<>#+.!|~]/g, '\\$&') + '\n\n' : '') + doc.body
+    const text = markdownSource(doc, includeTitle)
     const files: Record<string, Uint8Array> = {}
     for (const img of root.querySelectorAll('img')) {
       const key = img.dataset.attachment!

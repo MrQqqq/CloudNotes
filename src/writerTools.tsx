@@ -58,6 +58,7 @@ import {
   Trash2,
   Rows3,
   Columns3,
+  Plus,
   Sigma,
 } from 'lucide-react'
 import { Modal } from './ui'
@@ -79,6 +80,7 @@ import {
 import { headings as countHeadings } from './writing'
 import { findText, replaceHits, inks, inkColor, inkToken, type Ink } from './writing'
 import { mathMarkup, paintMath } from './formula'
+import { applyTableBatch } from './tableOps'
 
 export function ToolStrip({ children, label }: { children: ReactNode; label: string }) {
   const element = useRef<HTMLDivElement>(null)
@@ -971,15 +973,83 @@ function tableCommands(editor: Editor) {
 }
 export function TableTools({ editor }: { editor: Editor }) {
   const active = useEditorState({ editor, selector: ({ editor }) => editor.isActive('table') })
+  const [batch, setBatch] = useState(false)
+  const [operation, setOperation] = useState<'insert' | 'delete'>('insert')
+  const [axis, setAxis] = useState<'row' | 'column'>('row')
+  const [side, setSide] = useState<'before' | 'after'>('after')
+  const [count, setCount] = useState(2)
   if (!active) return null
+  const applyBatch = () => {
+    const amount = Math.max(1, Math.min(20, count))
+    if (operation === 'delete' && amount > 1 && !confirm(`确定删除当前${axis === 'row' ? '行' : '列'}及其后续 ${amount - 1} ${axis === 'row' ? '行' : '列'}吗？`)) return
+    if (applyTableBatch(editor, { operation, axis, side, count: amount })) setBatch(false)
+  }
   return (
-    <div className="table-controls">
+    <>
+      <div className="table-controls">
       {tableCommands(editor).map((c) => (
         <button key={c.name} onClick={c.run} className={c.danger ? 'danger' : ''}>
           {c.name}
         </button>
       ))}
-    </div>
+        <button onClick={() => setBatch(true)}>
+          <Plus />
+          批量增删
+        </button>
+      </div>
+      {batch && (
+        <Modal title="批量增删表格行列" onClose={() => setBatch(false)}>
+          <div className="stack table-batch-dialog">
+            <label>
+              操作
+              <select value={operation} onChange={(event) => setOperation(event.target.value as typeof operation)}>
+                <option value="insert">插入</option>
+                <option value="delete">删除</option>
+              </select>
+            </label>
+            <label>
+              对象
+              <select value={axis} onChange={(event) => setAxis(event.target.value as typeof axis)}>
+                <option value="row">行</option>
+                <option value="column">列</option>
+              </select>
+            </label>
+            {operation === 'insert' && (
+              <label>
+                位置
+                <select value={side} onChange={(event) => setSide(event.target.value as typeof side)}>
+                  <option value="before">当前行列之前</option>
+                  <option value="after">当前行列之后</option>
+                </select>
+              </label>
+            )}
+            <label>
+              数量
+              <select value={count} onChange={(event) => setCount(Number(event.target.value))}>
+                {Array.from({ length: 20 }, (_, index) => index + 1).map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="hint">
+              {operation === 'insert'
+                ? `将在当前${axis === 'row' ? '行' : '列'}${side === 'before' ? '之前' : '之后'}连续插入 ${count} ${axis === 'row' ? '行' : '列'}。`
+                : `从当前${axis === 'row' ? '行' : '列'}开始删除 ${count} ${axis === 'row' ? '行' : '列'}。`}
+            </p>
+            <div className="action-row">
+              <button className="soft" onClick={() => setBatch(false)}>
+                取消
+              </button>
+              <button className={operation === 'delete' ? 'primary destructive' : 'primary'} onClick={applyBatch}>
+                {operation === 'insert' ? '批量插入' : '批量删除'}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+    </>
   )
 }
 export function FindReplace({

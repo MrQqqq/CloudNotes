@@ -2,6 +2,7 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { readFont, readLayout, fontStyle, layoutStyle } from './typesetting.ts'
 import { inkColor } from './writing.ts'
+import { highlightCode, highlightLanguage } from './codeHighlight.ts'
 
 export type DocumentSource = { title: string; body: string; assets: Record<string, string> }
 
@@ -58,6 +59,7 @@ export function documentBody(body: string, assets: DocumentSource['assets']) {
       'data-font',
       'data-layout',
       'data-math',
+      'class',
     ],
     ALLOW_DATA_ATTR: false,
     ALLOW_ARIA_ATTR: false,
@@ -95,6 +97,15 @@ export function documentBody(body: string, assets: DocumentSource['assets']) {
       p.style.cssText = layoutStyle(l)
       el.remove()
     }
+  })
+  fragment.querySelectorAll<HTMLElement>('pre > code').forEach((code) => {
+    const language = highlightLanguage(code.className.match(/(?:^|\s)language-([^\s]+)/i)?.[1] || '')
+    const pre = code.parentElement
+    if (language && pre) {
+      pre.dataset.language = language
+      code.dataset.language = language
+    }
+    code.innerHTML = highlightCode(code.textContent || '', language)
   })
   fragment.querySelectorAll('img').forEach((img) => {
     const src = img.getAttribute('src') || ''

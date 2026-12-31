@@ -30,7 +30,7 @@ Windows 免安装包把 Node.js、服务和前端带到用户电脑，在浏览�
 | --- | --- | --- |
 | 主导航、快速记录、收件箱、搜索 | `src/main.tsx` | `src/ui.tsx`、`src/style.css`、`src/workspace.css` |
 | 首页、封面、模板、概览 | `src/desk.tsx` | 设备偏好、账号切换、小屏布局 |
-| 富文本与 Markdown、清单关联 | `src/editor.tsx`、`src/data.ts` | Tiptap 转换、`shared/model.mjs`、历史恢复 |
+| 普通文档与 Markdown 转换、清单关联 | `src/editor.tsx`、`src/exportFile.ts`、`src/data.ts` | Tiptap 转换、`shared/model.mjs`、历史恢复 |
 | 文件、图片、个人备份 | `src/files.ts` | `src/native.ts`、备份格式、分享附件过滤 |
 | 计划、周目标、月历 | `src/plans.tsx`、`src/calendar.ts` | 首页、团队任务、本地时区及跨月用例 |
 | 登录、推送、手机连接 | `src/account.tsx` | `server/index.mjs`、`server/lan.mjs`、Android 网络层 |
@@ -47,7 +47,7 @@ Windows 免安装包把 Node.js、服务和前端带到用户电脑，在浏览�
 
 ### 个人记录
 
-文档数据共用一个 Item 模型。`kind` 取 `memo`、`doc`、`task`、`week` 或 `folder`。`mode` 为 `rich` 或 `md`。普通编辑器和 Markdown 共用正文字符串。图片由 `assets` 内的文件名映射到 data URL，正文用 `assets/文件名` 引用。`deleted` 保存移入回收站的时间，`archived` 为归档标记。
+文档数据共用一个 Item 模型。`kind` 取 `memo`、`doc`、`task`、`week` 或 `folder`。新版本编辑界面只提供普通文档，`mode` 统一保存为 `rich`。为兼容旧数据，读取时仍接受 `md`，打开后会转换为普通文档并异步保存。正文使用 Tiptap 的 Markdown 表示以支持导出，图片由 `assets` 内的文件名映射到 data URL，正文用 `assets/文件名` 引用。`deleted` 保存移入回收站的时间，`archived` 为归档标记。
 
 个人任务保存在所属条目的 `tasks` 中。`date` 表示计划日，`due` 是截止日，`at` 为毫秒时间戳或 0，`goal` 可标记目标周。`line` 和 `raw` 尝试定位清单原句，`whole` 代表整篇提醒，`detached` 表示关联需要核对。`rowsOf` 跳过围栏代码块。`reconcile` 随正文调整任务，`withTask` 按原行与原句校验后把任务更新写回正文。
 

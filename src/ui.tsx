@@ -22,7 +22,6 @@ import {
   HardDrive,
   CloudAlert,
   FileText,
-  FileCode2,
   CalendarDays,
   AlarmClock,
   ChevronRight,
@@ -616,13 +615,13 @@ export function DocRow({
         ? '收件箱 · 备忘录'
         : '我的文档'
       : (index > 16 ? '…' : '') + text.slice(Math.max(0, index - 16), Math.max(60, index + 50))
-  const Icon = d.deleted ? Trash2 : d.kind === 'memo' ? NotebookPen : d.mode === 'md' ? FileCode2 : FileText
+  const Icon = d.deleted ? Trash2 : d.kind === 'memo' ? NotebookPen : FileText
   const photo = Object.entries(d.assets).find(([file]) => d.body.includes('assets/' + file))?.[1]
-  const label = d.kind === 'memo' ? '备忘录' : d.mode === 'md' ? 'Markdown' : '普通文档'
+  const label = d.kind === 'memo' ? '备忘录' : '普通文档'
   return (
     <div className="doc-row">
       <button onClick={() => open(d.id)} className="doc-open">
-        <div className={'doc-icon ' + (d.kind === 'memo' ? 'memo' : d.mode === 'md' ? 'md' : '')}>
+        <div className={'doc-icon ' + (d.kind === 'memo' ? 'memo' : '')}>
           <Icon />
         </div>
         <div className="grow">

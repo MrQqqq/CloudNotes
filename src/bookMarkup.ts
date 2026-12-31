@@ -298,7 +298,7 @@ export function parseMarkup(
           return
         }
         if (!inBody || (word && !inText) || (odt && !inParagraph)) return
-        if ((chars += part.length) > 64 * MB) throw Error('正文过大，请分册导入')
+        if ((chars += part.length) > 200 * MB) throw Error('正文过大，请分册导入')
         if (target < positions.length) {
           boundary(parser.startIndex)
           let start = parser.startIndex
@@ -377,7 +377,7 @@ export function parseDocument(data: Uint8Array, name: string, kind: Kind) {
           !(kind === 'FB2' ? /\.fb2$/i.test(f.name) : [main, props].includes(f.name))
         )
           return false
-        if ((total += f.originalSize) > 48 * MB || (f.name === props && f.originalSize > MB))
+        if ((total += f.originalSize) > 200 * MB || (f.name === props && f.originalSize > 4 * MB))
           throw Error('文档解压后过大，请分册导入')
         return true
       },

@@ -1,5 +1,5 @@
-import { Users, Maximize, Minimize, Columns2, PanelTopOpen, X } from 'lucide-react'
-import { useEffect, useState, useRef, type ReactNode, useDeferredValue } from 'react'
+import { Users, Maximize, Minimize, PanelTopOpen, X } from 'lucide-react'
+import { useEffect, useState, useRef, type ReactNode } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
 import { writingBlocks } from './typesetting'
@@ -14,7 +14,6 @@ import {
   ArrowLeft,
   PencilLine,
   FileText,
-  FileCode2,
   Eye,
   CopyPlus,
   Share2,
@@ -47,9 +46,9 @@ import {
   blank,
 } from './data'
 import { ShareDialog, History } from './share'
-import { DocumentTitle, MarkdownField, Modal, Preview, errorMsg, SyncStatus, type EditTask } from './ui'
+import { DocumentTitle, Modal, Preview, errorMsg, SyncStatus, type EditTask } from './ui'
 import { chooseFile, imageFile, addPicture } from './files'
-import { writingMarks, unsupported, headings } from './writing'
+import { writingMarks, headings } from './writing'
 import { math } from './formula'
 import { EditorTools, TableTools, FindReplace } from './writerTools'
 import { ExportDialog } from './exportDialog'
@@ -188,34 +187,14 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
     [, setPos] = useState(0),
     [font, F] = useState(Number(localStorage.getItem('xy-font')) || 17)
   const [zen, Z] = useState(false),
-    [split, S] = useState(false),
     [outlineOn, O] = useState(() => matchMedia('(min-width:1100px)').matches)
-  const [canSplit, wide] = useState(() => matchMedia('(min-width:960px)').matches)
-  const deferredBody = useDeferredValue(item.body)
-  const raw = useRef<HTMLTextAreaElement>(null)
-  const base = useRef(0)
-  const place = useRef<((start: number, end?: number) => void) | null>(null)
-  const rendered = useRef<HTMLDivElement>(null)
-  function scrollPreview() {
-    const source = raw.current,
-      target = rendered.current
-    if (!source || !target) return
-    const range = source.scrollHeight - source.clientHeight
-    if (range > 0) target.scrollTop = (source.scrollTop / range) * (target.scrollHeight - target.clientHeight)
-  }
   const latest = useRef(item)
   latest.current = item
   const ref = useRef(item.body)
-  const md = item.mode === 'md' || unsupported(item.body)
+  // Markdown is the storage and export format. The writing surface is always
+  // the ordinary document editor, including documents created by older builds.
   const panel = useRef<HTMLDivElement>(null)
-  const splitActive = split && md && !preview && canSplit
   useEffect(() => {
-    if (splitActive) scrollPreview()
-  }, [splitActive, deferredBody])
-  useEffect(() => {
-    const media = matchMedia('(min-width:960px)')
-    const resize = () => wide(media.matches)
-    media.addEventListener('change', resize)
     const key = (e: KeyboardEvent) => {
       if (document.querySelector('dialog[open]')) return
       if (
@@ -237,7 +216,6 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
     window.addEventListener('keydown', key)
     return () => {
       window.removeEventListener('keydown', key)
-      media.removeEventListener('change', resize)
     }
   }, [zen, preview])
   useEffect(() => {
@@ -280,7 +258,7 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
         Placeholder.configure({ placeholder: '从这里继续写…' }),
         Markdown,
       ],
-      content: md ? '' : item.body,
+      content: item.body,
       contentType: 'markdown',
       editorProps: {
         attributes: { 'aria-label': '文档正文' },
@@ -311,12 +289,18 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
     [item.id],
   )
   useEffect(() => {
-    if (!editor || md) return
+    if (!editor) return
     if (item.body !== ref.current || (editor.isEmpty && item.body)) {
       editor.commands.setContent(item.body, { contentType: 'markdown', emitUpdate: false })
       ref.current = item.body
     }
-  }, [item.body, md, editor])
+  }, [item.body, editor])
+  useEffect(() => {
+    if (!editor || item.mode === 'rich') return
+    const converted = { ...latest.current, mode: 'rich' as const }
+    latest.current = converted
+    void put(converted)
+  }, [editor, item.mode])
   function locate(t: Task) {
     D('')
     V(false)
@@ -325,13 +309,7 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
         panel.current?.scrollIntoView()
         return
       }
-      if (md) {
-        const offset = item.body
-          .split('\n')
-          .slice(0, t.line)
-          .reduce((n, l) => n + l.length + 1, 0)
-        place.current?.(offset, offset + (item.body.split('\n')[t.line]?.length || 0))
-      } else if (editor) {
+      if (editor) {
         const k = rowsOf(item.body).findIndex((r) => r.line === t.line)
         const row =
           editor.view.dom.querySelectorAll('li[data-checked]')[k] ||
@@ -351,8 +329,7 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
       locate(t)
       return
     }
-    if (item.position && md) place.current?.(Math.min(item.position, item.body.length))
-    if (item.position && item.position > 2 && !md) {
+    if (item.position && item.position > 2) {
       const target = Math.min(editor.state.doc.content.size - 1, item.position)
       if (target > 0)
         try {
@@ -362,46 +339,16 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
         } catch {}
     }
   }, [editor, focus])
-  const switchMode = (next: boolean) => {
-    if (!next && unsupported(item.body)) {
-      alert('文中包含扩展语法。为保留原文，请继续使用源码和预览。')
-      return
-    }
-    if (!next && editor) editor.commands.setContent(item.body, { contentType: 'markdown', emitUpdate: false })
-    V(false)
-    update({ ...item, position: next === md ? item.position : 0, mode: next ? 'md' : 'rich' })
-  }
-  function insert(before: string, after = '', placeholder = '', replace = false) {
-    const input = raw.current
-    if (!input) return
-    const origin = base.current
-    const from = origin + input.selectionStart,
-      to = origin + input.selectionEnd
-    const value = replace ? '' : latest.current.body.slice(from, to) || placeholder
-    const text = before + value + after
-    const result = latest.current.body.slice(0, from) + text + latest.current.body.slice(to)
-    input.focus()
-    const caret = from + before.length
-    // Using the textarea's editing transaction keeps toolbar edits in the browser's undo stack.
-    if (!document.execCommand?.('insertText', false, text)) body(result, caret + value.length)
-    requestAnimationFrame(() => place.current?.(caret, caret + value.length))
-  }
   async function photo(file?: File) {
     try {
       const img = await imageFile(file || (await chooseFile('image/*')))
       latest.current = { ...latest.current, assets: addPicture(latest.current.assets, img) }
-      if (md) insert('\n' + img.md + '\n')
-      else editor?.chain().focus().setImage({ src: img.src, alt: '图片' }).run()
+      editor?.chain().focus().setImage({ src: img.src, alt: '图片' }).run()
     } catch (e) {
       errorMsg(e)
     }
   }
   function getSelection() {
-    if (md) {
-      const i = base.current + (raw.current?.selectionStart || 0),
-        j = base.current + (raw.current?.selectionEnd ?? 0)
-      return item.body.slice(i, j) || item.body.split('\n')[item.body.slice(0, i).split('\n').length - 1]
-    }
     if (!editor) return ''
     const { from, to, $from } = editor.state.selection
     return editor.state.doc.textBetween(from, to, ' ') || $from.parent.textContent
@@ -483,14 +430,14 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
   }
   function gotoHeading(match: RegExpMatchArray, i: number) {
     requestAnimationFrame(() => {
-      if (md) place.current?.(match.index!, match.index! + match[0].length)
-      else
-        panel.current?.querySelectorAll('.prose :is(h1,h2,h3,h4,h5,h6)')[i]?.scrollIntoView({ block: 'center' })
+      panel.current
+        ?.querySelectorAll('.prose :is(h1,h2,h3,h4,h5,h6)')
+        [i]?.scrollIntoView({ block: 'center' })
     })
   }
   const folderName = item.kind === 'memo' ? '收件箱' : state.entries[item.folder]?.item.title || '我的文档'
   return (
-    <div className={'writer ' + (splitActive ? 'side-by-side' : '')} ref={panel}>
+    <div className="writer" ref={panel}>
       <header className="editor-head">
         <div className="row tight">
           <button className="icon" onClick={back} aria-label="返回">
@@ -515,38 +462,13 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
           </button>
         </div>
         <div className="row tight">
-          {md && canSplit && (
-            <button
-              className={'icon ' + (splitActive ? 'active' : '')}
-              aria-label="分栏预览"
-              title="分栏预览"
-              aria-pressed={splitActive}
-              onClick={() => {
-                V(false)
-                S(!splitActive)
-              }}
-            >
-              <Columns2 />
+          <div className="switch" role="group" aria-label="文档视图">
+            <button aria-pressed={!preview} onClick={() => V(false)}>
+              普通编辑
             </button>
-          )}
-          <div className="switch" role="group" aria-label="编辑模式">
-            <button aria-pressed={!md && !preview} onClick={() => (!md ? V(false) : switchMode(false))}>
-              普通
+            <button aria-pressed={preview} onClick={() => V(true)}>
+              {preview ? '返回编辑' : '预览'}
             </button>
-            <button
-              aria-pressed={md && !preview}
-              onClick={() => {
-                S(false)
-                switchMode(true)
-              }}
-            >
-              Markdown
-            </button>
-            {(md || preview) && (
-              <button aria-pressed={preview} onClick={() => V(!preview)}>
-                {preview ? '返回编辑' : '预览'}
-              </button>
-            )}
           </div>
           {action(
             '收藏',
@@ -574,8 +496,6 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
           <EditorTools
             editor={editor}
             source={item.body}
-            raw={raw}
-            insert={md ? insert : undefined}
             find={() => D('find')}
             photo={() => photo()}
             file={[
@@ -591,7 +511,13 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
               { name: '保存副本', icon: CopyPlus, run: () => void duplicate().catch(errorMsg) },
               { name: '移动与标签', icon: FolderInput, run: () => D('organize') },
               ...(item.kind === 'memo'
-                ? [{ name: '整理为文档', icon: FileText, run: () => update({ ...item, kind: 'doc' as const }) }]
+                ? [
+                    {
+                      name: '整理为文档',
+                      icon: FileText,
+                      run: () => update({ ...item, kind: 'doc' as const }),
+                    },
+                  ]
                 : []),
               {
                 name: item.star ? '取消收藏' : '收藏文档',
@@ -608,16 +534,8 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
               { name: '创建协作副本', icon: Users, run: collaborate },
             ]}
             view={[
-              { name: '普通编辑', icon: FileText, active: !md, run: () => switchMode(false) },
-              { name: 'Markdown 源码', icon: FileCode2, active: md, run: () => switchMode(true) },
-              {
-                name: '文档预览',
-                icon: Eye,
-                run: () => V(true),
-              },
-              ...(md && canSplit
-                ? [{ name: '分栏预览', icon: Columns2, active: splitActive, run: () => S(!splitActive) }]
-                : []),
+              { name: '普通编辑', icon: FileText, active: !preview, run: () => V(false) },
+              { name: '文档预览', icon: Eye, active: preview, run: () => V(true) },
               { name: '文档目录', icon: Menu, active: outlineOn, run: () => O((open) => !open) },
               { name: '专注写作', icon: Maximize, shortcut: 'F8', run: () => Z(true) },
             ]}
@@ -634,99 +552,66 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
           </EditorTools>
         </div>
       )}
-      {!md && editor && <TableTools editor={editor} />}
+      {editor && <TableTools editor={editor} />}
       <div className="writer-body">
-      <div className="writing-area" style={{ '--font-body': font + 'px' } as React.CSSProperties}>
-        {(!md || preview || splitActive) && (
-          <DocumentTitle label="文档标题" value={item.title} change={(title) => update({ ...item, title })} />
-        )}
-        {!!item.tags.length && (
-          <div className="row wrap doc-tags">
-            {item.tags.map((t) => (
-              <button className="tag" key={t} onClick={() => D('organize')}>
-                # {t}
-              </button>
-            ))}
-          </div>
-        )}
-        <div className="writing-panes">
-          {preview ? (
-            <Preview {...item} />
-          ) : md ? (
-            <MarkdownField
-              field={raw}
-              body={item.body}
-              assets={item.assets}
-              live={!splitActive}
-              base={base}
-              place={place}
-              title={splitActive ? undefined : item.title}
-              onTitle={splitActive ? undefined : (title) => update({ ...latest.current, title })}
-              className="markdown"
-              label="Markdown 源码"
-              placeholder="从这里写正文…"
-              onScroll={splitActive ? scrollPreview : undefined}
-              onSelect={setPos}
-              onChange={body}
-              onPaste={(event) => {
-                if (event.clipboardData.files[0]) {
-                  event.preventDefault()
-                  void photo(event.clipboardData.files[0])
-                }
-              }}
-            />
-          ) : (
-            <EditorContent className="prose" editor={editor} />
-          )}
-          {splitActive && (
-            <div ref={rendered} className="live-preview">
-              <small>实时预览</small>
-              <Preview body={deferredBody} assets={item.assets} />
+        <div className="writing-area" style={{ '--font-body': font + 'px' } as React.CSSProperties}>
+          <DocumentTitle
+            label="文档标题"
+            value={item.title}
+            change={(title) => update({ ...item, title })}
+          />
+          {!!item.tags.length && (
+            <div className="row wrap doc-tags">
+              {item.tags.map((t) => (
+                <button className="tag" key={t} onClick={() => D('organize')}>
+                  # {t}
+                </button>
+              ))}
             </div>
           )}
-        </div>
-        <div className="editor-bottom">
-          <small>
-            {plain(item.body).replace(/\s/g, '').length} 字 · 约{' '}
-            {Math.max(1, Math.ceil(plain(item.body).length / 450))} 分钟阅读 · {relative(item.time)}
-          </small>
-          <button className="text-btn" onClick={() => D('tasks')}>
-            <CalendarPlus />
-            {item.tasks.length ? item.tasks.length + ' 项计划' : '加入计划'}
-          </button>
-        </div>
-      </div>
-      {outlineOn && !zen && (
-        <aside className="doc-outline" aria-label="目录">
-          <div className="row between">
-            <strong>目录</strong>
-            <button className="icon" aria-label="关闭目录" onClick={() => O(false)}>
-              <X />
+          <div className="writing-panes">
+            {preview ? <Preview {...item} /> : <EditorContent className="prose" editor={editor} />}
+          </div>
+          <div className="editor-bottom">
+            <small>
+              {plain(item.body).replace(/\s/g, '').length} 字 · 约{' '}
+              {Math.max(1, Math.ceil(plain(item.body).length / 450))} 分钟阅读 · {relative(item.time)}
+            </small>
+            <button className="text-btn" onClick={() => D('tasks')}>
+              <CalendarPlus />
+              {item.tasks.length ? item.tasks.length + ' 项计划' : '加入计划'}
             </button>
           </div>
-          {!outline.length && <p className="hint">在工具栏选择一级至六级标题来生成目录。</p>}
-          <div className="outline-list">
-            {outline.map((match, i) => (
-              <button
-                key={match.index}
-                style={{ paddingLeft: 8 + 12 * (match[1].length - 1) }}
-                onClick={() => gotoHeading(match, i)}
-              >
-                {plain(match[2])}
+        </div>
+        {outlineOn && !zen && (
+          <aside className="doc-outline" aria-label="目录">
+            <div className="row between">
+              <strong>目录</strong>
+              <button className="icon" aria-label="关闭目录" onClick={() => O(false)}>
+                <X />
               </button>
-            ))}
-          </div>
-        </aside>
-      )}
+            </div>
+            {!outline.length && <p className="hint">在工具栏选择一级至六级标题来生成目录。</p>}
+            <div className="outline-list">
+              {outline.map((match, i) => (
+                <button
+                  key={match.index}
+                  style={{ paddingLeft: 8 + 12 * (match[1].length - 1) }}
+                  onClick={() => gotoHeading(match, i)}
+                >
+                  {plain(match[2])}
+                </button>
+              ))}
+            </div>
+          </aside>
+        )}
       </div>
       {dialog === 'export' && <ExportDialog item={item} close={() => D('')} />}
       {dialog === 'find' && editor && (
         <FindReplace
-          editor={md ? undefined : editor}
-          raw={md ? raw : undefined}
+          editor={editor}
           source={item.body}
           change={body}
-          place={place}
           close={() => D('')}
         />
       )}

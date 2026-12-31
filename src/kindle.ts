@@ -3,7 +3,7 @@ import { parseMarkup, kindleLinks } from './bookMarkup.ts'
 import type { Novel } from './bookFormat.ts'
 
 type RecordAt = (index: number) => Uint8Array
-const maxText = 64 * 1024 * 1024
+const maxText = 200 * 1024 * 1024
 function check(ok: unknown): asserts ok {
   if (!ok) throw Error('Kindle 电子书结构不完整，请检查文件是否损坏')
 }
@@ -372,7 +372,7 @@ export async function parseKindle(bytes: Uint8Array, name: string, kind: Novel['
     size = u32(header, 4),
     count = u16(header, 8)
   check(count > 0 && count < u16(bytes, 76) && size > 0)
-  if (size > maxText) throw Error('Kindle 正文超过 64 MB，请分册导入')
+  if (size > maxText) throw Error('Kindle 正文超过 200 MB，请分册导入')
   const length = palm ? 0 : u32(header, 20)
   check(palm || (length >= 24 && length + 16 <= header.length))
   const flags = length >= 228 ? u16(header, 242) : 0

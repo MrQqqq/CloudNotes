@@ -15,10 +15,22 @@ for (const name of [
   globalThis[name] = win[name]
 const { Editor } = await import('@tiptap/core'),
   { default: StarterKit } = await import('@tiptap/starter-kit'),
+  { TableKit } = await import('@tiptap/extension-table'),
   { Markdown } = await import('@tiptap/markdown'),
-  { writingMarks, unsupported, findText, replaceHits, headings, inkColor, inkToken, markdownBlocks, liveCaret, editSpan, livePreviewLine, sourceLines } = await import(
-    '../src/writing.ts'
-  ),
+  {
+    writingMarks,
+    unsupported,
+    findText,
+    replaceHits,
+    headings,
+    inkColor,
+    inkToken,
+    markdownBlocks,
+    liveCaret,
+    editSpan,
+    livePreviewLine,
+    sourceLines,
+  } = await import('../src/writing.ts'),
   { math, mathMarkup } = await import('../src/formula.ts'),
   { documentBody } = await import('../src/document.ts')
 
@@ -27,7 +39,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { unzipSync, strFromU8 } from 'fflate'
 import { readBook } from '../src/bookFormat.ts'
-const { exportFile, mime, safeName } = await import('../src/exportFile.ts')
+const { exportFile, mime, safeName, markdownSource } = await import('../src/exportFile.ts')
+const { applyTableBatch } = await import('../src/tableOps.ts')
 const { documentBlocks } = await import('../src/printModel.ts')
 const { pdfFile } = await import('../src/pdfExport.ts')
 const image =
@@ -121,6 +134,53 @@ test('Markdown 保持原文，只打包实际引用的图片，文件名兼容�
   assert.equal(strFromU8(zip['春季.md']), doc.body)
   assert.doesNotMatch(safeName('../a:b\\c/\n??'), /[/\\:\n?]/)
   assert.equal(safeName('CON'), '_CON')
+})
+
+test('普通文档按编辑器 Markdown 表示导出 MD 文件', async () => {
+  const editor = new Editor({ extensions: [StarterKit, Markdown], contentType: 'markdown' })
+  try {
+    editor.commands.setContent('## 会议记录\n\n**重点**内容\n\n- 第一项', { contentType: 'markdown' })
+    const source = { title: '普通文档', body: editor.getMarkdown(), assets: {} }
+    assert.match(markdownSource(source, true), /^# 普通文档\n\n## 会议记录/)
+    const output = await exportFile(source, 'md', '普通文档', true)
+    assert.equal(output.name, '普通文档.md')
+    assert.match(await new Blob([output.data]).text(), /## 会议记录/)
+  } finally {
+    editor.destroy()
+  }
+})
+
+test('表格支持在当前行列前后批量插入和删除', () => {
+  const editor = new Editor({
+    extensions: [StarterKit, TableKit, Markdown],
+    contentType: 'markdown',
+    content: '| A | B |\n| --- | --- |\n| C | D |',
+  })
+  try {
+    editor.commands.setTextSelection(4)
+    assert.equal(editor.isActive('table'), true)
+    assert.equal(applyTableBatch(editor, { operation: 'insert', axis: 'row', side: 'after', count: 2 }), true)
+    let rows = 0,
+      cols = 0
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === 'tableRow') rows++
+      if (node.type.name === 'tableCell' || node.type.name === 'tableHeader') cols++
+    })
+    assert.equal(rows, 4)
+    assert.equal(cols, 8)
+    assert.equal(applyTableBatch(editor, { operation: 'insert', axis: 'column', side: 'before', count: 2 }), true)
+    rows = 0
+    cols = 0
+    editor.state.doc.descendants((node) => {
+      if (node.type.name === 'tableRow') rows++
+      if (node.type.name === 'tableCell' || node.type.name === 'tableHeader') cols++
+    })
+    assert.equal(rows, 4)
+    assert.equal(cols, 16)
+    assert.equal(applyTableBatch(editor, { operation: 'delete', axis: 'row', count: 2 }), true)
+  } finally {
+    editor.destroy()
+  }
 })
 
 test('HTML 与预览共用白名单，离线图片内嵌，TXT 提取清单和表格', async () => {
@@ -364,6 +424,20 @@ test('文档预览拒绝任意字体、行距、内联 CSS 和未知标签', () 
   assert.doesNotMatch(documentBody(text, {}).innerHTML, /data-layout|data-font|url\(|style=/)
 })
 
+test('代码围栏识别语言并在普通文档预览中高亮关键字、字符串和注释', () => {
+  const root = documentBody(
+    ['```ts', 'const total: number = 42', '// keep this value', 'console.log("ready")', '```'].join('\n'),
+    {},
+  )
+  const pre = root.querySelector('pre')
+  assert.equal(pre?.dataset.language, 'typescript')
+  assert.equal(pre?.querySelector('.tok-keyword')?.textContent, 'const')
+  assert.equal(pre?.querySelector('.tok-type')?.textContent, 'number')
+  assert.equal(pre?.querySelector('.tok-comment')?.textContent, '// keep this value')
+  assert.equal(pre?.querySelector('.tok-string')?.textContent, '"ready"')
+  assert.doesNotMatch(root.innerHTML, /<script|onerror=/i)
+})
+
 test('排版命令写入 Word 可编辑样式与 HTML、EPUB，复制文本不带控制标记', async () => {
   const source = {
     title: '转出',
@@ -400,14 +474,18 @@ test('换行后的当前行留在输入位置，已完成的标题行留在前�
   assert.deepEqual(liveCaret(fenced, fenced.length), { start: 0, end: fenced.length })
 })
 
-test('选区覆盖整行，写完的标题不用等换行就可以预览', () => {
+test('选区覆盖整行，正文和格式标记不用等换行就可以预览', () => {
   const src = '# 你好\n正文'
   assert.deepEqual(editSpan(src, 2, 2), { start: 0, end: 4 })
   assert.deepEqual(editSpan(src, 5, 7), { start: 5, end: 7 })
   assert.deepEqual(editSpan(src, 2, 6), { start: 0, end: 7 })
   assert.equal(livePreviewLine('# 你好'), true)
   assert.equal(livePreviewLine('# '), false)
-  assert.equal(livePreviewLine('正文'), false)
+  assert.equal(livePreviewLine('正文'), true)
+  assert.equal(livePreviewLine('**加粗** 与 [链接](https://example.com)'), true)
+  assert.equal(livePreviewLine('**未完成'), false)
+  assert.equal(livePreviewLine('`代码` 与 [链接](https://example.com)'), true)
+  assert.equal(livePreviewLine('- '), false)
   assert.equal(livePreviewLine('- 一项'), true)
   assert.equal(sourceLines('').length, 1)
   assert.equal(sourceLines('甲\n').length, 2)

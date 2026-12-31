@@ -830,6 +830,79 @@ dialog:not(.reader)::backdrop {
   border: 1px solid var(--line);
   padding: 16px 18px;
   font-size: 0.94em;
+  position: relative;
+  overflow: auto;
+  background: color-mix(in srgb, var(--well) 88%, var(--paper));
+  border-radius: 12px;
+}
+.prose pre[data-language] {
+  padding-top: 38px;
+}
+.prose pre[data-language]::before {
+  content: attr(data-language);
+  position: absolute;
+  top: 9px;
+  left: 14px;
+  color: var(--muted);
+  font: 600 11px/1.2 var(--body-mono);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.prose pre code {
+  display: block;
+  color: var(--ink);
+  tab-size: 2;
+  white-space: pre;
+}
+.prose pre .tok-comment {
+  color: #73808d;
+  font-style: italic;
+}
+.prose pre .tok-string {
+  color: #a04f18;
+}
+.prose pre .tok-number {
+  color: #7650a8;
+}
+.prose pre .tok-keyword {
+  color: #1265ae;
+  font-weight: 650;
+}
+.prose pre .tok-type {
+  color: #08785d;
+}
+.prose pre .tok-function {
+  color: #9b3f68;
+}
+.prose pre .tok-operator {
+  color: #8a5a00;
+}
+.prose pre .tok-tag {
+  color: #9b3f68;
+}
+[data-theme='dark'] .prose pre .tok-comment {
+  color: #91a0b0;
+}
+[data-theme='dark'] .prose pre .tok-string {
+  color: #e5ad78;
+}
+[data-theme='dark'] .prose pre .tok-number {
+  color: #c4a4ee;
+}
+[data-theme='dark'] .prose pre .tok-keyword {
+  color: #78b9ed;
+}
+[data-theme='dark'] .prose pre .tok-type {
+  color: #73d2b7;
+}
+[data-theme='dark'] .prose pre .tok-function {
+  color: #e49ab9;
+}
+[data-theme='dark'] .prose pre .tok-operator {
+  color: #f0c676;
+}
+[data-theme='dark'] .prose pre .tok-tag {
+  color: #e49ab9;
 }
 .prose tbody tr:nth-child(even) {
   background: var(--bg);

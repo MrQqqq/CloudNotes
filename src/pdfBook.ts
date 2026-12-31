@@ -32,7 +32,7 @@ export async function parsePdf(bytes: Uint8Array, name: string): Promise<Novel> 
         for (const part of items) {
           if (!('str' in part)) continue
           total += part.str.length + 1
-          if (total > 32 * 1024 * 1024) throw Error('PDF 正文过大，请分册导入')
+          if (total > 200 * 1024 * 1024) throw Error('PDF 正文过大，请分册导入')
           strings.push(part.str)
           if (part.hasEOL) strings.push('\n')
         }

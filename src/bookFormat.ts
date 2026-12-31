@@ -19,7 +19,7 @@ export function chapterMatches(chapters: Chapter[], term: string) {
   })
   return titles.concat(body)
 }
-export const maxBook = 32 * 1024 * 1024
+export const maxBook = 200 * 1024 * 1024
 import { decodeBook, parseTxt, splitHeadings, heading, isHeading, addChapter } from '../shared/textBook.mjs'
 export { decodeBook, parseTxt }
 
@@ -207,7 +207,7 @@ export async function parseEpub(bytes: Uint8Array, name: string): Promise<Novel>
       if (++files > 25000) throw Error('EPUB 文件条目太多')
       if (!/\.(?:xml|opf|x?html?|ncx|xht)$/i.test(f.name)) return false
       size += f.originalSize
-      if (size > 64 * 1024 * 1024 || f.originalSize > 10 * 1024 * 1024)
+      if (size > 200 * 1024 * 1024 || f.originalSize > 40 * 1024 * 1024)
         throw Error('EPUB 解压后过大，请分册导入')
       return !f.name.split('/').includes('..')
     },
@@ -240,7 +240,7 @@ export async function parseEpub(bytes: Uint8Array, name: string): Promise<Novel>
     const file = entries.get(ref.getAttribute('idref') || '')
     if (!file || !zip[file]) continue
     bytesRead += zip[file].length
-    if (bytesRead > 64 * 1024 * 1024) throw Error('EPUB 正文过大，请分册导入')
+    if (bytesRead > 200 * 1024 * 1024) throw Error('EPUB 正文过大，请分册导入')
     const chapter = xml(zip[file])
     const body = nodes(chapter, 'body')[0]
     if (!body) continue
@@ -274,8 +274,28 @@ export const bookAccept = [
 ].join(',')
 export const bookFormatList = Object.keys(formats).join('、')
 
+export function bookFileSupported(file: File) {
+  const name = file.name.trim().toLowerCase()
+  return (
+    suffixes.some((item) => name.endsWith(item.ext)) ||
+    [
+      'application/epub+zip',
+      'application/pdf',
+      'application/x-mobipocket-ebook',
+      'application/vnd.amazon.ebook',
+      'application/x-fictionbook+xml',
+      'text/plain',
+      'text/html',
+      'application/xhtml+xml',
+      'text/markdown',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.oasis.opendocument.text',
+    ].includes(file.type)
+  )
+}
+
 export async function readBook(file: File): Promise<Novel> {
-  if (file.size > maxBook) throw Error('单本电子书请控制在 32 MB 以内')
+  if (file.size > maxBook) throw Error('单本电子书请控制在 200 MB 以内')
   if (!file.size) throw Error('文件为空，没有可阅读的正文')
   const raw = file.name.trim()
   const suffix = suffixes.find((s) => raw.toLowerCase().endsWith(s.ext))

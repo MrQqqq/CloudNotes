@@ -236,6 +236,65 @@
   color: var(--muted);
   margin-top: 17px;
 }
+.book-import-actions {
+  justify-content: flex-end;
+}
+.book-import-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.book-import-actions svg {
+  width: 17px;
+  height: 17px;
+}
+.book-import-dialog {
+  width: min(720px, 94vw);
+}
+.book-import-list {
+  display: grid;
+  gap: 6px;
+  max-height: min(52vh, 540px);
+  overflow: auto;
+  margin: 16px 0;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--well);
+}
+.book-import-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 11px 12px;
+  border-radius: 9px;
+  background: var(--paper);
+  cursor: pointer;
+}
+.book-import-row:hover {
+  background: var(--active);
+}
+.book-import-row input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  accent-color: var(--accent);
+}
+.book-import-row strong,
+.book-import-row small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.book-import-row small {
+  margin-top: 3px;
+  color: var(--muted);
+}
+.book-import-dialog .form-actions {
+  align-items: center;
+}
 .paper-paper {
   --sheet: #faf3e4;
   --letters: #433727;

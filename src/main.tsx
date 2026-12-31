@@ -21,7 +21,6 @@ import {
   FilePlus2,
   PenLine,
   ListChecks,
-  FileCode2,
   Palette,
   LayoutGrid,
   List,
@@ -85,12 +84,11 @@ import './commandBar.css'
 const modifier = platform === 'macOS' || platform === 'iPadOS' || platform === 'iOS' ? '⌘' : 'Ctrl'
 
 function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => void }) {
-  const [mode, modeTo] = useState<'memo' | 'md' | 'task'>('memo')
+  const [mode, modeTo] = useState<'memo' | 'task'>('memo')
   const [large, expand] = useState(false)
   const options = [
     ['memo', '随手记', PenLine],
     ['task', '待办', ListChecks],
-    ['md', 'Markdown', FileCode2],
   ] as const
   const isTask = mode === 'task'
   const s = useWorkspace()
@@ -109,7 +107,7 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
       .then((db) => db.get('meta', key))
       .then((v) => {
         if (live && v && !draft.current) {
-          if (['memo', 'md', 'task'].includes(v.mode)) modeTo(v.mode)
+          if (['memo', 'task'].includes(v.mode)) modeTo(v.mode as 'memo' | 'task')
           T(v.text)
           I(v.assets)
           A(v.time)
@@ -137,7 +135,7 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
       return false
     }
     if (Object.keys(assets).length) {
-      notify('请切换到随手记或 Markdown 保存图片')
+      notify('请切换到随手记保存图片')
       return false
     }
     return true
@@ -165,11 +163,7 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
     }
     const d = isTask
       ? blank('task', { title: text.trim(), tasks: [draftTask()] })
-      : blank(mode === 'md' ? 'doc' : 'memo', {
-          body: text.trim(),
-          assets,
-          mode: mode === 'md' ? 'md' : 'rich',
-        })
+      : blank('memo', { body: text.trim(), assets, mode: 'rich' })
     if (!isTask && time)
       d.tasks = [{ ...task(visibleTitle(d), time.slice(0, 10)), at: new Date(time).getTime(), whole: true }]
     B(true)
@@ -177,8 +171,7 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
     if (!current().storageError) {
       saveDraft('', {}, '')
       expand(false)
-      notify(isTask ? '已加入计划' : mode === 'md' ? '已保存 Markdown 文档' : '已存入收件箱')
-      if (mode === 'md') open(d.id)
+      notify(isTask ? '已加入计划' : '已存入收件箱')
     }
     B(false)
   }
@@ -240,9 +233,7 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
         placeholder={
           isTask
             ? '今天想完成什么？可用铃铛设置提醒…'
-            : mode === 'md'
-              ? '# 直接输入 Markdown，保存后继续编辑…'
-              : '记下此刻的想法，或粘贴一段灵感…'
+            : '记下此刻的想法，或粘贴一段灵感…'
         }
         aria-label="快速记录"
         maxLength={10000}
@@ -320,7 +311,7 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
         <div className="row">
           <small className="hot">{isTask ? 'Enter' : modifier + ' + Enter'}</small>
           <button className="primary" disabled={loading || !text.trim()} onClick={submit}>
-            {isTask ? '添加' : mode === 'md' ? '继续写' : '记录'} <SendHorizontal />
+            {isTask ? '添加' : '记录'} <SendHorizontal />
           </button>
         </div>
       </div>
@@ -534,7 +525,7 @@ function Workspace() {
       const f = await chooseFile('.md,.markdown,.txt')
       if (f.size > 950000) throw Error('单次导入限制为 950 KB 纯文本')
       const text = await f.text()
-      newDoc({ title: f.name.replace(/\.(md|markdown|txt)$/i, ''), body: text, mode: 'md' })
+      newDoc({ title: f.name.replace(/\.(md|markdown|txt)$/i, ''), body: text, mode: 'rich' })
     } catch (e) {
       errorMsg(e)
     }
@@ -550,7 +541,7 @@ function Workspace() {
       : docs.filter((e) => {
           const i = e.item
           if (filter === '回收站' ? !i.deleted : !!i.deleted) return false
-          if (type !== 'all' && (i.kind === 'memo' ? 'memo' : i.mode) !== type) return false
+          if (type !== 'all' && (i.kind === 'memo' ? 'memo' : 'rich') !== type) return false
           if (filter === '已归档' ? !i.archived : filter !== '回收站' && i.archived) return false
           if (
             (filter === '收藏' && !i.star) ||
@@ -1053,7 +1044,6 @@ function Workspace() {
                         >
                           <option value="all">全部类型</option>
                           <option value="rich">普通文档</option>
-                          <option value="md">Markdown</option>
                           <option value="memo">备忘录</option>
                         </select>
                       )}
@@ -1102,7 +1092,7 @@ function Workspace() {
                               onClick={() =>
                                 newDoc({
                                   kind: filter === '收件箱' || type === 'memo' ? 'memo' : 'doc',
-                                  mode: type === 'md' ? 'md' : 'rich',
+                                  mode: 'rich',
                                 })
                               }
                             >
@@ -1143,11 +1133,6 @@ function Workspace() {
               <b>普通文档</b>
               <small>排版、图片和表格</small>
             </button>
-            <button onClick={() => newDoc({ mode: 'md' })}>
-              <FileCode2 />
-              <b>Markdown 文档</b>
-              <small>源码与实时预览</small>
-            </button>
             <button onClick={() => newDoc({ kind: 'memo', folder: '' })}>
               <StickyNote />
               <b>备忘录</b>
@@ -1166,7 +1151,7 @@ function Workspace() {
           </button>
           <button className="list-action" onClick={importMd}>
             <Upload />
-            导入 Markdown 或文本
+            导入 Markdown 或文本并转换
           </button>
         </Modal>
       )}

@@ -2,7 +2,6 @@ import { useState, useEffect, useRef } from 'react'
 import {
   ArrowLeft,
   FileText,
-  FileCode2,
   Eye,
   Users,
   ClipboardCheck,
@@ -26,9 +25,9 @@ import { TableKit } from '@tiptap/extension-table'
 import Image from '@tiptap/extension-image'
 import Placeholder from '@tiptap/extension-placeholder'
 import { blank, put, notify, plain } from './data'
-import { DocumentTitle, MarkdownField, Preview } from './ui'
+import { DocumentTitle, Preview } from './ui'
 import { exportDoc } from './files'
-import { unsupported, writingMarks } from './writing'
+import { writingMarks } from './writing'
 import { math } from './formula'
 import { EditorTools, TableTools, FindReplace } from './writerTools'
 import { ExportDialog } from './exportDialog'
@@ -180,7 +179,7 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
       window.removeEventListener('keydown', onKey)
     }
   })
-  const snapshot = () => blank('doc', { title: doc!.title, body: doc!.body, assets: s.assets, mode: 'md' })
+  const snapshot = () => blank('doc', { title: doc!.title, body: doc!.body, assets: s.assets, mode: 'rich' })
   function download() {
     if (doc) exportDoc(snapshot())
   }
@@ -227,7 +226,7 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
         </button>
       </div>
     )
-  const view = !write ? '预览' : mode === '普通' && unsupported(doc.body) ? 'Markdown' : mode
+  const view = !write ? '预览' : mode
   const saveCopy = async () => {
     if (copied) return
     await put(snapshot())
@@ -259,35 +258,18 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
         name: '普通编辑',
         icon: FileText,
         active: view === '普通',
-        run: () => {
-          if (unsupported(doc.body)) notify('文中包含扩展语法，请使用 Markdown')
-          else M('普通')
-        },
+        run: () => M('普通'),
       },
-      { name: 'Markdown 源码', icon: FileCode2, active: view === 'Markdown', run: () => M('Markdown') },
       { name: '预览', icon: Eye, run: () => M('预览') },
     ],
-  }
-  const insert = (prefix: string, suffix = '', placeholder = '', replace = false) => {
-    const field = s.body.current
-    if (!field) return
-    const start = field.selectionStart,
-      end = field.selectionEnd
-    const value = replace ? '' : field.value.slice(start, end) || placeholder
-    const next = field.value.slice(0, start) + prefix + value + suffix + field.value.slice(end)
-    s.edit({ body: next })
-    requestAnimationFrame(() => {
-      field.focus()
-      field.setSelectionRange(start + prefix.length, start + prefix.length + value.length)
-    })
   }
   const active = new Set(info.active.map((a) => a.uid))
   return (
     <div className="room">
       {exporting && <ExportDialog item={snapshot()} close={() => E(false)} />}
-      {searching && view === 'Markdown' && (
+      {searching && view === '普通' && (
         <FindReplace
-          raw={s.body}
+          editor={undefined}
           source={doc.body}
           change={(body) => s.edit({ body })}
           close={() => F(false)}
@@ -331,17 +313,11 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
             </span>
             {write ? (
               <div className="switch" role="group" aria-label="协作编辑模式">
-                {['普通', 'Markdown', '预览'].map((m) => (
+                {['普通', '预览'].map((m) => (
                   <button
                     key={m}
                     aria-pressed={m === view}
-                    onClick={() => {
-                      if (m === '普通' && unsupported(doc.body)) {
-                        notify('文中包含扩展语法，请使用 Markdown')
-                        return
-                      }
-                      M(m)
-                    }}
+                    onClick={() => M(m)}
                   >
                     {m}
                   </button>
@@ -369,45 +345,7 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
           ) : (
             <h1>{doc.title || '未命名'}</h1>
           )}
-          {view === '预览' ? (
-            <Preview body={doc.body} assets={s.assets} />
-          ) : view === 'Markdown' ? (
-            <>
-              <EditorTools
-                team
-                editor={null}
-                source={doc.body}
-                raw={s.body}
-                insert={insert}
-                find={() => F(true)}
-                {...menus}
-              >
-                <button
-                  className="text-btn"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => {
-                    const el = s.body.current!
-                    discuss(el.value.slice(el.selectionStart, el.selectionEnd).slice(0, 400))
-                  }}
-                >
-                  <MessageCircle />
-                  引用评论
-                </button>
-              </EditorTools>
-              <MarkdownField
-                field={s.body}
-                body={doc.body}
-                assets={s.assets}
-                className="markdown team-raw"
-                label="协作 Markdown 源码"
-                placeholder="输入 Markdown…"
-                maxLength={1000000}
-                onChange={(value) => s.edit({ body: value })}
-              />
-            </>
-          ) : (
-            <RichBody s={s} discuss={discuss} menus={menus} />
-          )}
+          {view === '预览' ? <Preview body={doc.body} assets={s.assets} /> : <RichBody s={s} discuss={discuss} menus={menus} />}
           <div className="between team-foot">
             <small>
               {plain(doc.body).replace(/\s/g, '').length} 字 · 版本 {info.seq}

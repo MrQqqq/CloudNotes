@@ -22,8 +22,19 @@ import {
   BookMarked,
   Check,
   BookOpenText,
+  FolderSearch,
+  Files,
 } from 'lucide-react'
-import { bookAccept, bookFormatList, readBook, chapterMatches, type Novel, type Chapter } from './bookFormat'
+import {
+  bookAccept,
+  bookFormatList,
+  bookFileSupported,
+  maxBook,
+  readBook,
+  chapterMatches,
+  type Novel,
+  type Chapter,
+} from './bookFormat'
 import { uid, current, blank, put, NetworkError } from './data'
 import { Modal, errorMsg } from './ui'
 import { useTurnSettings, TurnSettings } from './TurnSettings'
@@ -129,6 +140,9 @@ export function Books({ space, login }: { space: string; login: () => void }) {
   const [filter, pick] = useState('全部')
   const [dragging, drag] = useState(false)
   const input = useRef<HTMLInputElement>(null)
+  const folderInput = useRef<HTMLInputElement>(null)
+  const [candidates, chooseFiles] = useState<File[]>([])
+  const [pickedFiles, pickFiles] = useState<Set<number>>(new Set())
   useEffect(() => {
     if (!reading && (issue || loading)) statusRef.current?.scrollIntoView({ block: 'nearest' })
   }, [issue, !!loading, !!reading])
@@ -200,44 +214,98 @@ export function Books({ space, login }: { space: string; login: () => void }) {
       report('本机书架暂时无法读取')
     }
   }
-  async function add(file?: File) {
-    if (loading) return
-    view('本机书架')
-    say('')
-    wait(file ? '正在解析电子书…' : '正在打开…')
-    report('')
-    try {
-      const novel = file ? await readBook(file) : example
-      const known = books.find(
-        (b) => b.title === novel.title && b.kind === novel.kind && b.author === novel.author,
+  function queueFiles(list: FileList | File[]) {
+    const files = Array.from(list)
+    const valid = files.filter((file) => bookFileSupported(file) && file.size <= maxBook)
+    const tooLarge = files.filter((file) => file.size > maxBook).length
+    const unsupported = files.length - valid.length - tooLarge
+    if (!valid.length) {
+      report(
+        tooLarge
+          ? '没有可导入的文件。单个电子书不能超过 200 MB。'
+          : '没有找到可导入的电子书文件。',
       )
-      if (
-        known &&
-        (!file ||
-          !confirm(
-            '书架里已有同名书。点「确定」用新目录导入一份副本，旧书、进度和书签都会保留。点「取消」打开旧书。',
-          ))
-      ) {
-        await read(known)
-        return
+      return
+    }
+    if (tooLarge || unsupported)
+      say(
+        '已筛选 ' +
+          valid.length +
+          ' 个文件' +
+          (tooLarge ? `，跳过 ${tooLarge} 个超过 200 MB 的文件` : '') +
+          (unsupported ? `，跳过 ${unsupported} 个不支持的文件` : ''),
+      )
+    chooseFiles(valid)
+    pickFiles(new Set(valid.map((_, index) => index)))
+  }
+  async function importFiles(files: File[]) {
+    if (loading || !files.length) return
+    view('本机书架')
+    chooseFiles([])
+    pickFiles(new Set())
+    say('')
+    report('')
+    wait(`正在准备导入 ${files.length} 本电子书…`)
+    const imported: { book: Book; chapters: Chapter[] }[] = []
+    const failed: string[] = []
+    let existing = await shelf(space)
+    try {
+      for (const [index, file] of files.entries()) {
+        wait(`正在解析第 ${index + 1}/${files.length} 本电子书…`)
+        try {
+          const novel = await readBook(file)
+          const known = existing.find(
+            (book) => book.title === novel.title && book.kind === novel.kind && book.author === novel.author,
+          )
+          if (known) {
+            if (files.length === 1 && confirm('书架里已有同名书。确定后会保留旧书并导入一份副本，取消则打开旧书。')) {
+              // Continue below and create a separate copy.
+            } else {
+              if (files.length === 1) {
+                await read(known)
+                return
+              }
+              failed.push(file.name + '（书架已有同名书）')
+              continue
+            }
+          }
+          const book = await insertBook(space, uid(), novel)
+          existing = [book, ...existing]
+          imported.push({ book, chapters: novel.chapters })
+        } catch (error) {
+          const message = error instanceof Error ? error.message : '格式无法识别'
+          failed.push(file.name + '（' + message + '）')
+        }
       }
-      const book = await insertBook(space, uid(), novel)
       await refresh()
       search('')
       pick('全部')
-      open({ book, chapters: novel.chapters })
-    } catch (e) {
-      const msg = (e as Error).message
-      report(
-        e instanceof DOMException && e.name === 'QuotaExceededError'
-          ? '本机存储空间不足'
-          : /[\u4e00-\u9fff]/u.test(msg)
-            ? msg
-            : '无法打开这本书，请检查格式和文件完整性。',
-      )
+      if (imported.length) open(imported[0])
+      if (failed.length)
+        report(
+          `已导入 ${imported.length} 本` +
+            `，${failed.length} 个文件未导入：` +
+            failed.slice(0, 3).join('、') +
+            (failed.length > 3 ? ' 等' : ''),
+        )
+      else say(`已导入 ${imported.length} 本电子书`)
+    } catch (error) {
+      report(error instanceof Error ? error.message : '批量导入未完成')
     } finally {
       wait('')
     }
+  }
+  async function add(file?: File) {
+    if (!file) {
+      await importFiles([])
+      view('本机书架')
+      const novel = example
+      const book = await insertBook(space, uid(), novel)
+      await refresh()
+      open({ book, chapters: novel.chapters })
+      return
+    }
+    await importFiles([file])
   }
   async function remove(book: Book) {
     if (book.pending && !confirm('这本书尚有未同步的进度或书签。继续移除将丢弃本机更改。是否继续？')) return
@@ -252,10 +320,16 @@ export function Books({ space, login }: { space: string; login: () => void }) {
       (filter === '全部' || (filter === '已读完' ? b.progress === 100 : b.progress < 100)),
   )
   const upload = (
-    <button className="primary" disabled={!!loading} onClick={() => input.current?.click()}>
-      <Upload />
-      导入书籍
-    </button>
+    <div className="row wrap book-import-actions">
+      <button className="primary" disabled={!!loading} onClick={() => input.current?.click()}>
+        <Upload />
+        选择电子书
+      </button>
+      <button className="soft" disabled={!!loading} onClick={() => folderInput.current?.click()}>
+        <FolderSearch />
+        扫描文件夹
+      </button>
+    </div>
   )
   return (
     <section
@@ -275,8 +349,7 @@ export function Books({ space, login }: { space: string; login: () => void }) {
         e.preventDefault()
         drag(false)
         if (loading || reading) return
-        if (e.dataTransfer.files.length !== 1) return report('每次请拖入一本书')
-        void add(e.dataTransfer.files[0])
+        queueFiles(e.dataTransfer.files)
       }}
     >
       <div className="page-title row between">
@@ -291,11 +364,25 @@ export function Books({ space, login }: { space: string; login: () => void }) {
         disabled={!!loading}
         hidden
         accept={bookAccept}
+        multiple
         ref={input}
         onChange={(e) => {
-          const f = e.target.files?.[0]
+          const files = e.target.files
           e.target.value = ''
-          if (f) void add(f)
+          if (files?.length) queueFiles(files)
+        }}
+      />
+      <input
+        type="file"
+        hidden
+        multiple
+        accept={bookAccept}
+        ref={folderInput}
+        {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
+        onChange={(e) => {
+          const files = e.target.files
+          e.target.value = ''
+          if (files?.length) queueFiles(files)
         }}
       />
       <nav className="shelf-nav" aria-label="电子书视图">
@@ -463,7 +550,7 @@ export function Books({ space, login }: { space: string; login: () => void }) {
           </div>
           {books.length > 0 && !shown.length && <p className="hint">没有符合条件的书籍。</p>}
           <p className="shelf-note">
-            阅读时轻点正文中央可显示或收起工具栏。支持 {bookFormatList}，单本最多 32
+            阅读时轻点正文中央可显示或收起工具栏。支持 {bookFormatList}，单本最多 200
             MB。仅提取未加密的文字正文，PDF 按原页码分段，图片和扫描页不会导入。
             {space === 'guest'
               ? '当前书架仅在本机。登录后可在自己的账号中导入并上传电子书。'
@@ -482,6 +569,54 @@ export function Books({ space, login }: { space: string; login: () => void }) {
             if (b.pending) say('已保存到本机，等待同步')
           }}
         />
+      )}
+      {candidates.length > 0 && (
+        <Modal
+          title="选择要导入的电子书"
+          wide
+          className="book-import-dialog"
+          onClose={() => {
+            chooseFiles([])
+            pickFiles(new Set())
+          }}
+        >
+          <p className="hint">
+            已找到 {candidates.length} 个可导入文件，可多选后一次导入。单本文件上限 200 MB。
+          </p>
+          <div className="book-import-list">
+            {candidates.map((file, index) => (
+              <label className="book-import-row" key={file.name + file.lastModified + index}>
+                <input
+                  type="checkbox"
+                  checked={pickedFiles.has(index)}
+                  onChange={() =>
+                    pickFiles((current) => {
+                      const next = new Set(current)
+                      if (next.has(index)) next.delete(index)
+                      else next.add(index)
+                      return next
+                    })
+                  }
+                />
+                <span className="grow">
+                  <strong title={file.webkitRelativePath || file.name}>{file.webkitRelativePath || file.name}</strong>
+                  <small>{(file.size / 1024 / 1024).toFixed(1)} MB</small>
+                </span>
+              </label>
+            ))}
+          </div>
+          <div className="form-actions">
+            <span className="hint">已选择 {pickedFiles.size} 个文件</span>
+            <button
+              className="primary"
+              disabled={!pickedFiles.size}
+              onClick={() => void importFiles(candidates.filter((_, index) => pickedFiles.has(index)))}
+            >
+              <Files />
+              导入选中文件
+            </button>
+          </div>
+        </Modal>
       )}
     </section>
   )

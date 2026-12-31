@@ -45,7 +45,7 @@ def source_files():
         "CloudNotes.xcodeproj/project.pbxproj", "CloudNotes.xcodeproj/xcshareddata/xcschemes/*.xcscheme",
         "Sources/*.m", "Sources/*.h", "Resources/*-Info.plist", "Generated/Icons/*.icns", "Generated/Icons/*.png",
         "Generated/Web/*.png", "Generated/Web/*.svg", "Generated/Web/index.html",
-        "Generated/Web/assets/*.js", "Generated/Web/assets/*.css", "Cross/Apple64.h", "Cross/*.py",
+        "Generated/Web/assets/*", "Cross/Apple64.h", "Cross/*.py",
     ])
 
 def pack(path, name):

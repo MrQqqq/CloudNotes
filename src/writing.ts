@@ -37,13 +37,7 @@ export function unsupported(s: string) {
       if (!key) {
         if (--spans < 0) invalid = true
       } else {
-        if (
-          !(key === 'font'
-            ? readFont(value)
-            : key === 'layout'
-              ? readLayout(value)
-              : inkColor(value))
-        )
+        if (!(key === 'font' ? readFont(value) : key === 'layout' ? readLayout(value) : inkColor(value)))
           invalid = true
         spans++
       }
@@ -69,7 +63,12 @@ function inline(name: 'mark' | 'sup' | 'sub' | 'ink') {
     },
     parseHTML() {
       return color
-        ? [{ tag: 'span[data-ink]', getAttrs: (el) => (inkColor(el.getAttribute('data-ink')) ? null : false) }]
+        ? [
+            {
+              tag: 'span[data-ink]',
+              getAttrs: (el) => (inkColor(el.getAttribute('data-ink')) ? null : false),
+            },
+          ]
         : [{ tag }]
     },
     renderHTML({ mark }) {
@@ -210,17 +209,32 @@ export function sourceLines(source: string) {
   }
 }
 
-// A finished heading, list, quote or rule can render while the caret is still on that line.
+// A finished Markdown line can render while the caret is still on that line.
+// Empty marker lines remain source-editable so users can complete a heading or
+// list item without the cursor jumping into a rendered block. Fenced blocks are
+// kept source-editable as one unit by liveCaret above.
 export function livePreviewLine(text: string) {
-  if (!text || text.includes('\n')) return false
-  return /^(#{1,6}[ \t]+\S.*|>[ \t]+\S.*|[-*+][ \t]+\S.*|\d+\.[ \t]+\S.*|(?:-{3,}|\*{3,}|_{3,})[ \t]*)$/.test(text)
+  if (!text || text.includes('\n') || !text.trim()) return false
+  if (/^\s{0,3}(?:#{1,6}[ \t]*|[-*+][ \t]*|\d+\.[ \t]*|>[ \t]*)$/.test(text)) return false
+  if (/^\s*(?:```|~~~)/.test(text)) return false
+  // Keep unfinished inline syntax editable. Once a delimiter is closed, the
+  // same line can be rendered immediately instead of waiting for a paragraph break.
+  if ((text.match(/\*\*/g)?.length || 0) % 2 || (text.match(/__/g)?.length || 0) % 2)
+    return false
+  const ticks = text.replace(/```/g, '').match(/`/g)?.length || 0
+  if ((text.match(/~~/g)?.length || 0) % 2 || ticks % 2) return false
+  if (/!?\[[^\]]*$/.test(text) || /\]\([^)]*$/.test(text) || /<[^>]*$/.test(text)) return false
+  return true
 }
 
 // Source lines touched by the selection stay editable. Everything outside can render.
 export function editSpan(source: string, anchor: number, focus: number) {
   const from = Math.max(0, Math.min(anchor, focus, source.length))
   const to = Math.min(source.length, Math.max(anchor, focus))
-  return { start: liveCaret(source, from).start, end: Math.max(liveCaret(source, from).start, liveCaret(source, to).end) }
+  return {
+    start: liveCaret(source, from).start,
+    end: Math.max(liveCaret(source, from).start, liveCaret(source, to).end),
+  }
 }
 
 // The line that holds the caret stays editable. A newline puts the finished line into the rendered note.

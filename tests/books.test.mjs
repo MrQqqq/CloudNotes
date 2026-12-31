@@ -54,7 +54,7 @@ test('EPUB 按 spine 阅读顺序加载，解析相对目录与书名作者，�
 test('拒绝空文件、非书籍、超限文件和包含自定义实体的书籍', async () => {
   await assert.rejects(readBook(new File([''], 'empty.txt')), /正文/)
   await assert.rejects(readBook(new File(['sample'], 'sample.exe')), /TXT/)
-  await assert.rejects(readBook({ size: maxBook + 1, name: 'long.epub' }), /32 MB/)
+  await assert.rejects(readBook({ size: maxBook + 1, name: 'long.epub' }), /200 MB/)
   await assert.rejects(
     parseEpub(zipSync({ 'META-INF/container.xml': strToU8('<!DOCTYPE x [<!ENTITY a "b">]><x/>') }), 'unsafe'),
     /实体/,
