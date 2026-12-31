@@ -2,6 +2,7 @@ import { zipSync, strToU8 } from 'fflate'
 import { type Item, visibleTitle, current, put, uid, iso, notify } from './data.ts'
 import { native, saveToPhone } from './native.ts'
 import { inspectBackup, type BackupItem } from './importDoc.ts'
+import { collectShelfBackup, restoreShelfBackup } from './ebookBackup.ts'
 export { inspectBackup, readImportedDoc, type BackupPreview } from './importDoc.ts'
 export function download(name: string, data: BlobPart, type = 'application/octet-stream') {
   if (native) {
@@ -27,11 +28,12 @@ export function exportDoc(item: Item) {
       files['assets/' + file] = Uint8Array.from(atob(url.split(',')[1]), (ch) => ch.charCodeAt(0))
   download(stem + '.zip', zipSync(files, { level: 1 }) as BlobPart, 'application/zip')
 }
-export function backup() {
+export async function backup() {
   const items = Object.values(current().entries).map((e) => e.item)
+  const shelf = await collectShelfBackup(current().space)
   download(
     'CloudNotes备份-' + iso() + '.json',
-    JSON.stringify({ app: 'cloudnotes', version: 1, items }, null, 2),
+    JSON.stringify({ app: 'cloudnotes', version: 1, items, shelf }, null, 2),
     'application/json',
   )
 }
@@ -47,7 +49,7 @@ export async function restoreItems(list: BackupItem[]) {
   return list.length
 }
 export async function restore(file: File) {
-  const { items, preview } = await inspectBackup(file)
+  const { items, preview, shelf } = await inspectBackup(file)
   if (
     !confirm(
       '将新增 ' +
@@ -58,11 +60,17 @@ export async function restore(file: File) {
         preview.memos +
         '、图片 ' +
         preview.images +
-        '）。已有内容保留。不会恢复外链或开启旧提醒。',
+        '）。书架记录 ' +
+        preview.books +
+        ' 本、划线 ' +
+        preview.highlights +
+        ' 条。已有内容保留。不会恢复外链或开启旧提醒。',
     )
   )
     return 0
-  return restoreItems(items)
+  const restored = await restoreItems(items)
+  if (shelf) await restoreShelfBackup(current().space, shelf)
+  return restored
 }
 export function chooseFile(accept: string): Promise<File> {
   return new Promise((ok, reject) => {

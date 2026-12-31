@@ -16,9 +16,10 @@ import {
   NotebookPen,
 } from 'lucide-react'
 import { documentBody } from './document'
-import { openBody } from './writing'
-import { paintMath } from './formula'
+import { openBody } from './richOpen'
+
 import { overdue } from './calendar'
+import { repeatLabel } from './planRecurrence'
 import {
   type Item,
   type Task,
@@ -375,7 +376,7 @@ export function SyncStatus({ login, open }: { login: () => void; open?: (id: str
             >
               {s.account && !s.expired ? '立即同步' : '登录后同步'}
             </button>
-            <button className="soft" onClick={() => backup()}>
+            <button className="soft" onClick={() => void backup()}>
               导出个人备份
             </button>
           </div>
@@ -387,7 +388,9 @@ export function SyncStatus({ login, open }: { login: () => void; open?: (id: str
 export const Preview = memo(function Preview({ body, assets }: { body: string; assets: Item['assets'] }) {
   const box = documentBody(openBody(body), assets)
   box.querySelectorAll<HTMLElement>('[data-math]').forEach((el) => {
-    paintMath(el, el.textContent || '', el.dataset.math === 'block')
+    void import('./formula').then(({ paintMath }) =>
+      paintMath(el, el.textContent || '', el.dataset.math === 'block'),
+    )
   })
   return <div className="prose preview" dangerouslySetInnerHTML={{ __html: box.innerHTML }} />
 })
@@ -489,6 +492,19 @@ export function TaskRow({
         </button>
         <div className="meta">
           {t.detached ? <span className="warning">待重新关联</span> : null}
+          {t.priority ? (
+            <span className={'priority-badge p' + t.priority}>
+              P{t.priority}{' '}
+              {t.priority === 1
+                ? '重要紧急'
+                : t.priority === 2
+                  ? '重要不紧急'
+                  : t.priority === 3
+                    ? '紧急不重要'
+                    : '不重要不紧急'}
+            </span>
+          ) : null}
+          {t.repeat ? <span className="repeat-mark">{repeatLabel(t.repeat)}</span> : null}
           {item.kind !== 'task' && (
             <button onClick={() => open(item.id, t.id)} className="source">
               <ArrowUpRight />

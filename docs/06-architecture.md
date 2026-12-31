@@ -28,11 +28,11 @@ Windows 免安装包把 Node.js、服务和前端带到用户电脑，在浏览�
 
 | 修改目标 | 主要文件 | 同时检查 |
 | --- | --- | --- |
-| 主导航、快速记录、收件箱、搜索 | `src/main.tsx` | `src/ui.tsx`、`src/style.css`、`src/workspace.css` |
+| 主导航、快速记录、收件箱、搜索 | `src/main.tsx`、`src/globalSearch.tsx` | `src/ui.tsx`、`src/style.css`、`src/workspace.css` |
 | 首页、封面、模板、概览 | `src/desk.tsx` | 设备偏好、账号切换、小屏布局 |
-| 普通文档与清单关联 | `src/editor.tsx`、`src/ui.tsx`、`src/exportFile.ts`、`src/data.ts` | Tiptap 转换、`shared/model.mjs`、历史恢复 |
+| 普通文档与清单关联 | `src/editor.tsx`、`src/ui.tsx`、`src/exportFile.ts`、`src/data.ts`、`src/editor/` | Tiptap 转换、双链、提示块、斜杠指令、`shared/model.mjs`、历史恢复 |
 | 文件、图片、个人备份 | `src/files.ts` | `src/native.ts`、备份格式、分享附件过滤 |
-| 计划、周目标、月历 | `src/plans.tsx`、`src/calendar.ts` | 首页、团队任务、本地时区及跨月用例 |
+| 计划、周目标、月历、四象限、番茄钟 | `src/plans.tsx`、`src/calendar.ts`、`src/planRecurrence.ts`、`src/planQuadrants.tsx`、`src/pomodoro.tsx`、`src/icsCalendar.ts` | 首页、团队任务、本地时区、重复推进、清单锚点及跨月用例 |
 | 登录、推送、手机连接 | `src/account.tsx` | `server/index.mjs`、`server/lan.mjs`、Android 网络层 |
 | 分享、个人历史 | `src/share.tsx` | `makeSnapshot`、`shares` 表、`/s/:token` |
 | 协作首页和编辑器 | `src/teamHub.tsx`、`src/teamRoom.tsx` | `src/teamPanels.tsx`、`src/collaboration.css` |
@@ -49,7 +49,7 @@ Windows 免安装包把 Node.js、服务和前端带到用户电脑，在浏览�
 
 文档数据共用一个 Item 模型。`kind` 取 `memo`、`doc`、`task`、`week` 或 `folder`。编辑界面只提供普通文档，`mode` 保存为 `rich`。旧数据若仍为 `md`，或正文含普通编辑无法直接保留的扩展语法，打开时会转换成普通文档可保留的内容。正文使用 Tiptap 的 Markdown 表示以支持导出，图片由 `assets` 内的文件名映射到 data URL，正文用 `assets/文件名` 引用。`deleted` 保存移入回收站的时间，`archived` 为归档标记。
 
-个人任务保存在所属条目的 `tasks` 中。`date` 表示计划日，`due` 是截止日，`at` 为毫秒时间戳或 0，`goal` 可标记目标周。`line` 和 `raw` 尝试定位清单原句，`whole` 代表整篇提醒，`detached` 表示关联需要核对。`rowsOf` 跳过围栏代码块。`reconcile` 随正文调整任务，`withTask` 按原行与原句校验后把任务更新写回正文。
+个人任务保存在所属条目的 `tasks` 中。`date` 表示计划日，`due` 是截止日，`at` 为毫秒时间戳或 0，`goal` 可标记目标周。`priority` 取 1 到 4，`repeat` 记录重复规则。清单关联优先使用稳定编号 `anchor`，正文里以 `<!--cn:编号-->` 保存。`line` 和 `raw` 继续定位清单原句，`whole` 代表整篇提醒，`detached` 表示关联需要核对。`rowsOf` 跳过围栏代码块。`reconcile` 随正文调整任务，`withTask` 按锚点、原行与原句校验后把任务更新写回正文。重复任务完成后由 `settlePlans` 记下本次并安排下一次。
 
 ### 协作文档
 
@@ -59,7 +59,7 @@ Windows 免安装包把 Node.js、服务和前端带到用户电脑，在浏览�
 
 `shared/bookKinds.mjs` 统一定义书架格式和文件后缀。`bookFormat.ts` 识别格式并处理 EPUB 与 TXT。缺少扩展名，或类型为空、`*/*`、`application/octet-stream` 时，先按文件头识别 MOBI、PalmDOC、PDF，以及 ZIP 内的 EPUB、DOCX、ODT、FB2。读取时以实际字节为准，不因系统把大小报成 0 而放弃。Android 选书器打开全部文件并尽量从下载目录开始；选中后由应用复制 `content://` 内容再交给页面。扫描文件夹走系统目录授权，按后缀和文件头收集书籍，因此 `.mobi` 不会被「文档」分类隐藏。下载目录本身不能整目录授权，扫描从文档目录开始。`kindle.ts` 解压 MOBI、重组 KF8 文本流，`bookMarkup.ts` 提取标记文档的标题和正文，`pdfBook.ts` 用本地 PDF.js 提取每页文字。`bookShelf.ts` 将轻量书架和章节内容分表保存，列表无需加载全文。阅读进度保存章节索引、比例和可选文本偏移。字号或视口变化时先按文字位置重定位，兼容旧比例。保存时检查更新时间，其他标签页删除的书不会因旧阅读窗口自动写回而重新出现。摘录经 `put` 生成全新的个人备忘，本机导入默认仅写入设备。用户选择入库后通过独立接口传输章节及阅读记录。
 
-`src/cloudShelf.tsx` 提供检索和私人书库界面。`src/libraryClient.ts` 使用 512 KiB 分段上传和下载，不把原始电子书应用到个人文档同步协议。`server/library.mjs` 将分段暂存于 `library_uploads`，提交时验证结构并按账号和章节摘要去重，写入 `library_books`。阅读位置更新使用独立的 `revision`。冲突不会自动覆盖另一端，删除服务器记录也不会远程清除已下载的副本。
+`src/cloudShelf.tsx` 提供检索和私人书库界面。`src/libraryClient.ts` 使用 512 KiB 分段上传和下载，不把原始电子书应用到个人文档同步协议。`src/ebookUpload.ts` 记录本机上传会话，中断后先查询 `status` 再补传缺失分段。`server/library.mjs` 将分段暂存于 `library_uploads`，提交时验证结构并按账号和章节摘要去重，写入 `library_books`。阅读位置更新使用独立的 `revision`。冲突不会自动覆盖另一端，删除服务器记录也不会远程清除已下载的副本。划线批注、阅读统计和听书分别由 `src/ebookHighlights.ts`、`src/ebookStats.ts`、`src/ebookTts.ts` 处理，共享类型放在 `shared/ebook.mjs`。
 
 `server/catalog.mjs` 从精选目录或经筛选的 Gutendex 结果中取编号，按固定地址请求公开 TXT，检查编号与起止标识。`shared/textBook.mjs` 统一处理编码和章节。Z-Library 仅提供浏览器外链，服务端不接收外站登录信息。
 
@@ -68,7 +68,9 @@ Windows 免安装包把 Node.js、服务和前端带到用户电脑，在浏览�
 | 位置 | 内容 | 生命周期 |
 | --- | --- | --- |
 | 网页 `xuye-v1` / APK `cloudnotes-android-v1` | `items` 当前条目与待确认请求，`localVersions` 本地版本，`meta` 账号指针、速记和协作草稿 | 以访客或账号为前缀。网页登录切换会通知其他同源标签页 |
-| `cloudnotes-reader` | `books` 元信息、进度、书签，`chapters` 章节数组 | 按空间和书籍 ID 分隔，与个人 JSON 无关 |
+| `cloudnotes-reader` | `books` 元信息、进度、书签和回收站标记，`chapters` 章节数组 | 数据库版本 2。按空间和书籍 ID 分隔 |
+| `cloudnotes-ebook` | `highlights` 划线批注，`stats` 阅读统计，`uploads` 续传会话 | 按空间分隔。个人 JSON 可导出划线、统计和书架目录 |
+| `cloudnotes-focus-v1` | `sessions` 番茄钟记录，`prefs` 专注时长偏好 | 保存在当前设备，按完成时间汇总今日次数和分钟 |
 | localStorage | 外观、阅读参数、排序等 | 本设备偏好 |
 | sessionStorage | `cn-active-tab` 标记协作标签页 | 用于区分不同编辑窗口与其草稿 |
 | Cache Storage | 带内容摘要的应用外壳 | 生产网页安装新缓存后更新，忽略 API 与下载 |
@@ -119,7 +121,7 @@ Windows 免安装包把 Node.js、服务和前端带到用户电脑，在浏览�
 | `room_updates`、`room_versions` | 连续变更日志与限量标题正文快照，保留策略独立 |
 | `room_tasks`、`room_comments` | 任务、负责人、版本与讨论。讨论通过 `parent` 指向主题 |
 
-回收站清理会留下新的修订号和空正文标记，供其他设备移除本机条目。登录账号的历史查询窗口与当前条目保留是两件事。创建者账号删除会级联删除其房间。服务启动和每小时执行个人数据清理，约每 15 秒扫描可派发的提醒。使用同一数据目录启动第二个服务会引入重复调度和状态不一致风险。
+回收站清理会留下新的修订号和空正文标记，供其他设备移除本机条目。登录账号的历史查询窗口与当前条目保留是两件事。创建者账号删除前，仍有其他成员的房间会先移交所有权；没有其他成员的房间随账号删除。服务启动和每小时执行个人数据清理，约每 15 秒扫描可派发的提醒。使用同一数据目录启动第二个服务会引入重复调度和状态不一致风险。
 
 ## 8. 修改时需要一并验证什么
 

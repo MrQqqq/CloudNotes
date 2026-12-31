@@ -1,5 +1,5 @@
 import { registerLibrary } from './library.mjs'
-import { registerTeam } from './team.mjs'
+import { preserveOwnedRooms, registerTeam } from './team.mjs'
 import { spawn } from 'node:child_process'
 import express from 'express'
 import { desktopConnection } from './lan.mjs'
@@ -243,8 +243,11 @@ export function createApp({ catalogRequest, home = process.env.XY_DATA || resolv
     const u = get('SELECT * FROM users WHERE id=?', uid)
     if (!(await matches(extract(passSchema, req.body.password), u.secret))) fail(400, '当前密码不正确')
     if (op === 'erase') {
-      if (!run('DELETE FROM users WHERE id=? AND secret=?', uid, u.secret).changes)
-        fail(409, '账号有变动，请重新登录')
+      transaction(() => {
+        preserveOwnedRooms(store, uid)
+        if (!run('DELETE FROM users WHERE id=? AND secret=?', uid, u.secret).changes)
+          fail(409, '账号有变动，请重新登录')
+      })
       return res.clearCookie('xy_session', cookie).json({ ok: true })
     }
     if (op === 'email') {

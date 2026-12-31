@@ -11,7 +11,7 @@ const escape = (s: string) =>
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
 const css =
-  'body{margin:2em auto;max-width:46em;padding:0 1em;font:1.05em/1.85 sans-serif;overflow-wrap:anywhere}h1,h2,h3,h4{line-height:1.4}img{max-width:100%;height:auto}pre{white-space:pre-wrap;padding:1em;background:#eef4f6;color:#162f40}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bdcdd1;padding:.45em;text-align:left}th{background:#e9f5f4;color:#123d46}blockquote{border-left:.24em solid #25838a;padding-left:1em;margin-left:0}a{color:#076877}mark{background:#ffec98;color:#362700}' +
+  'body{margin:2em auto;max-width:46em;padding:0 1em;font:1.05em/1.85 sans-serif;overflow-wrap:anywhere}h1,h2,h3,h4{line-height:1.4}img{max-width:100%;height:auto}pre{white-space:pre-wrap;padding:1em;background:#eef4f6;color:#162f40}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bdcdd1;padding:.45em;text-align:left}th{background:#e9f5f4;color:#123d46}blockquote{border-left:.24em solid #25838a;padding-left:1em;margin-left:0}aside[data-callout]{margin:1em 0;padding:.7em 1em;border-radius:10px;background:#f4f7f8}aside[data-callout=info]{border-left:.28em solid #2b7bb9}aside[data-callout=tip]{border-left:.28em solid #1f8a62}aside[data-callout=warning]{border-left:.28em solid #c4841d}aside[data-callout=danger]{border-left:.28em solid #c4454d}a{color:#076877}a.wiki-link{border-bottom:1px dashed #076877;text-decoration:none}mark{background:#ffec98;color:#362700}' +
   Object.entries(inks)
     .map(([key, color]) => '[data-ink="' + key + '"]{color:' + color + '}')
     .join('')

@@ -31,9 +31,15 @@ import { exportDoc } from './files'
 import { writingMarks, looksLikeMarkdown, richHtml, openBody } from './writing'
 import { math } from './formula'
 import { EditorTools, TableTools, FindReplace } from './writerTools'
+import { Callout } from './editor/calloutExtension'
+import { SlashCommand } from './editor/slashCommand'
+import './editor/notes.css'
 import { ExportDialog } from './exportDialog'
 import { useRoom, roles, canWrite, type Location, type Section, type Session } from './teamClient'
 import { Tasks, People, Talk, Versions } from './teamPanels'
+import { useEditorViewport } from './editorViewport'
+import './editorViewport.css'
+import 'katex/dist/katex.min.css'
 
 import type { Command } from './commandBar'
 type TeamMenus = { file: Command[]; view: Command[]; extras: Command[] }
@@ -62,6 +68,8 @@ function RichBody({ s, discuss, menus }: { s: Session; discuss: (quote: string) 
       TaskList,
       TaskItem,
       TableKit,
+      Callout,
+      SlashCommand,
       Markdown,
       Placeholder.configure({ placeholder: '一起写点什么…' }),
       Image.extend({
@@ -139,6 +147,8 @@ const panels = [
 ] as const
 export function TeamRoom({ where, account, exit }: { where: Location; account: string; exit: () => void }) {
   const s = useRoom(where.id, account)
+  const roomRoot = useRef<HTMLDivElement>(null)
+  useEditorViewport(roomRoot)
   const { doc, info, dirty } = s
   const [section, P] = useState<Section>(where.section || 'tasks')
   const [show, S] = useState(() => matchMedia('(min-width: 940px)').matches || !!where.task)
@@ -297,7 +307,7 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
   }
   const active = new Set(info.active.map((a) => a.uid))
   return (
-    <div className="room">
+    <div className="room" ref={roomRoot}>
       {exporting && <ExportDialog item={snapshot()} close={() => E(false)} />}
       <header className="room-head">
         <div className="row">

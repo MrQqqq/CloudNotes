@@ -84,7 +84,7 @@
 
 ## 5. 协作命令
 
-GET `/api/team` 返回 `{rooms,tasks}`。房间摘要含 `id,title,stamp,archived,role,pending,owner,people`。待接受邀请不返回正文或该房间任务。归档项只保留在创建者的列表内。
+GET `/api/team` 返回 `{rooms,tasks}`。房间摘要含 `id,title,stamp,archived,role,pending,owner,people`，进行中的交接还会带上 `handoffTo,handoffEmail,handoffExpires`。待接受邀请不返回正文或该房间任务。归档项只保留在创建者的列表内。
 
 POST `/api/team` 每分钟限 180 次，按 `action` 分派。除 `create` 外都必须传 `room`。普通成功响应为 `{ok:true}`，特殊响应见表。
 
@@ -96,6 +96,9 @@ POST `/api/team` 每分钟限 180 次，按 `action` 分派。除 `create` 外�
 | `member` | `user,role` | 创建者修改目标账号角色，传 null 表示移除或取消邀请 |
 | `leave` | 无 | 非创建者退出 |
 | `archive` | `value` 布尔值 | 创建者归档或恢复 |
+| `handoff` | `user` | 创建者邀请已加入成员接任，邀请 7 天内有效 |
+| `cancelHandoff` | 无 | 创建者撤回尚未确认的交接 |
+| `answerHandoff` | `accept` 布尔值 | 被邀请成员接受或拒绝。接受后在同一事务中更换创建者 |
 | `comment` | `text`，可选 `quote,parent` | 评论者及以上可发言。回复引用未解决的根话题 ID |
 | `resolve` | `id,done` | 编辑者及以上处理任意话题，评论者只能处理自己发起的根话题 |
 | `task` | `text,assignee,due,status`，更新还需 `id,version` | 编辑者及以上操作。`assignee` 是已加入的创建者或编辑者 ID，或 null |
@@ -122,17 +125,21 @@ POST `/api/team/live` 用于读取与提交正文。最初请求示例如下。
 
 ### 电子书与公开书源
 
-以下接口沿用已登录会话及匹配的 `x-account`。GET `/api/library` 返回 `{books,limit,featured}`，书目摘要带有 `id,title,author,kind,source,bytes,chapters,progress,revision,stamp`。容量单位为字节。书籍详情以 `reading` 替代摘要中的 `progress`。
+以下接口沿用已登录会话及匹配的 `x-account`。GET `/api/library` 返回 `{books,trash,limit,featured}`，书目摘要带有 `id,title,author,kind,source,bytes,chapters,progress,revision,stamp,deleted`。`books` 为当前可读书目，`trash` 为回收站。容量单位为字节。书籍详情以 `reading` 替代摘要中的 `progress`。
 
 | POST 接口 | action 及主要参数 | 返回与约定 |
 | --- | --- | --- |
 | `/api/library` | `part` 加 `upload,part,chunk` | 客户端生成上传编号。将书名、作者、格式、章节数组组成的 JSON 以 UTF-8 编码，分段后分别转 Base64。序号从 0 开始，每段最多 512 KiB，同一段可重传 |
+| `/api/library` | `status` 加 `upload` | 返回当前账号该上传编号已收到的 `{parts}` 序号数组，并刷新暂存时间，便于中断后续传 |
 | `/api/library` | `commit` 加 `upload,parts,reading` | 1 至 128 段。成功返回 `{created,book}`。重复章节内容保留先前进度，缺段返回 409 |
 | `/api/library` | `abort` 加 `upload` | 放弃当前账号对应的临时上传。超过 30 分钟的旧分段在后续清理时删除 |
 | `/api/library` | `get` 加 `id` | 返回详情，其他账号的记录与不存在的记录均返回 404 |
 | `/api/library` | `body` 加 `id,part` | 返回 `{chunk}`。逐段解码 Base64，拼接后统一解码 UTF-8，得到章节数组 |
 | `/api/library` | `progress` 加 `id,revision,reading` | 返回最新详情。相同状态重发幂等。版本过期且内容不同返回 409 |
-| `/api/library` | `remove` 加 `id,revision` | 删除当前版本云端正文和阅读记录，返回 `{ok:true}` |
+| `/api/library` | `trash` 加 `id,revision` | 将当前版本移入回收站，返回 `{ok:true}` |
+| `/api/library` | `restore` 加 `id,revision` | 从回收站恢复，返回最新详情 |
+| `/api/library` | `purge` 加 `id,revision` | 永久删除回收站中的记录，返回 `{ok:true}` |
+| `/api/library` | `remove` 加 `id,revision` | 立即永久删除当前版本云端正文和阅读记录，返回 `{ok:true}` |
 | `/api/catalog` | `search` 加 `term,page` | 关键词最多 100 字，页码 1 到 50。返回 `{books,more}`。仅显示有纯文本且目录标记为公开的书目 |
 | `/api/catalog` | `download` 加 `id` | 仅接受目录中的数字编号。已有条目返回 `{created:false,book}`，否则返回 `{job}`。单账号同时处理一项 |
 | `/api/catalog` | `status` 加 `job` | 处理中返回任务编号，完成返回 `{created,book}`。任务自创建起 3 分钟失效，失效后先重新拉书目 |

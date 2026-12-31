@@ -35,6 +35,7 @@ export function watchReadingArea(dialog: HTMLDialogElement, pane: HTMLElement, r
   const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
   observer?.observe(pane)
   window.addEventListener('resize', measure)
+  window.addEventListener('orientationchange', measure)
   window.addEventListener('pageshow', measure)
   viewport?.addEventListener('resize', measure)
   document.addEventListener('visibilitychange', measure)
@@ -42,6 +43,7 @@ export function watchReadingArea(dialog: HTMLDialogElement, pane: HTMLElement, r
   return () => {
     observer?.disconnect()
     window.removeEventListener('resize', measure)
+    window.removeEventListener('orientationchange', measure)
     window.removeEventListener('pageshow', measure)
     viewport?.removeEventListener('resize', measure)
     document.removeEventListener('visibilitychange', measure)

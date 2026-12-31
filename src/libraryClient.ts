@@ -1,6 +1,13 @@
 import { call, current, NetworkError, uid } from './data.ts'
 import { insertBook, linkBook, loadChapters, shelf, type Book } from './bookShelf.ts'
 import type { Chapter, Novel } from './bookFormat.ts'
+import {
+  clearUpload,
+  encodeChunk,
+  missingParts,
+  prepareUpload,
+  uploadBlock,
+} from './ebookUpload.ts'
 
 export type Listing = { id: number; title: string; author: string; alias?: string; lang: string }
 export type RecordInfo = {
@@ -18,9 +25,9 @@ export type RecordInfo = {
 type Position = Pick<Book, 'index' | 'ratio' | 'anchor' | 'progress' | 'marks'>
 type Full = Omit<RecordInfo, 'progress'> & { reading: Position }
 type Transfer = (status: string) => void
-export type Library = { books: RecordInfo[]; limit: number; featured: Listing[] }
+export type Library = { books: RecordInfo[]; trash?: RecordInfo[]; limit: number; featured: Listing[] }
 export type Results = { books: Listing[]; more: boolean }
-const block = 512 * 1024
+const block = uploadBlock
 
 function check(space: string) {
   if (space === 'guest' || current().account?.id !== space || current().expired) throw Error('请先登录原账号')
@@ -59,27 +66,31 @@ export async function uploadBook(space: string, book: Book, show: Transfer) {
   if (!chapters) throw Error('本机没有这本书的正文')
   const data = new TextEncoder().encode(JSON.stringify({ title, author, kind, chapters }))
   if (data.length > 64 * 1024 * 1024) throw Error('解析后超过 64 MiB，请分册导入')
-  const upload = uid()
-  const parts = Math.ceil(data.length / block)
-  let result: { book: Full; created: boolean }
+  const session = await prepareUpload(space, book.id, data, uid)
+  const upload = session.upload
+  const parts = session.parts
+  let received: number[] = []
   try {
-    for (let part = 0; part < parts; part++) {
-      show('正在上传到私人书库 · ' + (part + 1) + ' / ' + parts)
-      const bytes = data.subarray(part * block, (part + 1) * block)
-      let raw = ''
-      for (let i = 0; i < bytes.length; i += 8192) raw += String.fromCharCode(...bytes.subarray(i, i + 8192))
-      await request(space, 'library', { action: 'part', upload, part, chunk: btoa(raw) })
-    }
-    result = await request<{ book: Full; created: boolean }>(space, 'library', {
-      action: 'commit',
-      parts,
-      upload,
-      reading: position(book),
-    })
-  } catch (e) {
-    void request(space, 'library', { action: 'abort', upload }).catch(() => {})
-    throw e
+    const status = await request<{ parts: number[] }>(space, 'library', { action: 'status', upload })
+    received = status.parts || []
+  } catch {
+    received = []
   }
+  const pending = missingParts(parts, received)
+  let done = received.length
+  for (const part of pending) {
+    show((received.length ? '正在续传私人书库 · ' : '正在上传到私人书库 · ') + (done + 1) + ' / ' + parts)
+    const bytes = data.subarray(part * block, (part + 1) * block)
+    await request(space, 'library', { action: 'part', upload, part, chunk: encodeChunk(bytes) })
+    done++
+  }
+  const result = await request<{ book: Full; created: boolean }>(space, 'library', {
+    action: 'commit',
+    parts,
+    upload,
+    reading: position(book),
+  })
+  await clearUpload(space, book.id)
   const remote = result.book
   if ((await shelf(space)).some((x) => x.id !== book.id && x.cloudId === remote.id))
     return '这份正文已在私人书库，本机的重复副本保持独立'
@@ -131,6 +142,17 @@ export async function removeCloud(space: string, remote: RecordInfo) {
   await request(space, 'library', { action: 'remove', id: remote.id, revision: remote.revision })
   const local = (await shelf(space)).find((b) => b.cloudId === remote.id)
   if (local) await unlink(space, local)
+}
+export async function trashCloud(space: string, remote: RecordInfo) {
+  await request(space, 'library', { action: 'trash', id: remote.id, revision: remote.revision })
+  const local = (await shelf(space)).find((b) => b.cloudId === remote.id)
+  if (local) await unlink(space, local)
+}
+export async function restoreCloud(space: string, remote: RecordInfo) {
+  return request<Full>(space, 'library', { action: 'restore', id: remote.id, revision: remote.revision })
+}
+export async function purgeCloud(space: string, remote: RecordInfo) {
+  await request(space, 'library', { action: 'purge', id: remote.id, revision: remote.revision })
 }
 export const unlink = (space: string, b: Book) =>
   linkBook(space, b, { cloudId: undefined, revision: undefined, pending: false })

@@ -4,8 +4,11 @@ export { iso, monday, shift } from './calendar.ts'
 import { openDB } from 'idb'
 import { native, platform, serviceOrigin, mobileRequest } from './native.ts'
 import type { z } from 'zod'
-import { schema, taskSchema, rowsOf, visibleTitle } from '../shared/model.mjs'
-export { visibleTitle, rowsOf, schema }
+import { schema, taskSchema, rowsOf, visibleTitle, stripAnchors } from '../shared/model.mjs'
+import { ensureAnchors, findLinkedRow, writeChecklistLine, type CheckRow } from './planLinks.ts'
+import { advanceRecurring } from './planRecurrence.ts'
+export { visibleTitle, rowsOf, schema, stripAnchors }
+export { ensureAnchors } from './planLinks.ts'
 export type Item = z.infer<typeof schema>
 export type Task = z.infer<typeof taskSchema>
 export type Account = { id: string; email: string; sid: string }
@@ -75,60 +78,66 @@ export const task = (text = '', date = iso()): Task => ({
 })
 export const isDoc = (v: Item) => v.kind === 'memo' || v.kind === 'doc'
 export const plain = (s: string) =>
-  s
+  stripAnchors(s)
     .replace(/<\/?(?:u|mark|sup|sub|span)>|<span data-(?:ink|font|layout)="[a-z0-9-]+">/gi, '')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' [图片] ')
+    .replace(/\[\[(?:[^\]|\n]+\|)?([^\]\n]+)\]\]/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/(^|\n)\s{0,3}(?:#{1,6}\s+|>\s?|[-+*]\s+(?:\[[xX ]\]\s+)?)/g, ' ')
     .replace(/[\x60*_~]/g, '')
     .trim()
 export function reconcile(doc: Item, body: string) {
-  const rows = rowsOf(body),
-    before = rowsOf(doc.body)
+  const rows = rowsOf(body) as CheckRow[],
+    before = rowsOf(doc.body) as CheckRow[]
   const tasks = doc.tasks.map((t) => {
     if (t.whole || t.line === undefined) return t
-    const candidates = rows.filter((r) => r.raw === t.raw)
-    const row =
-      candidates.length === 1
-        ? candidates[0]
-        : candidates.length > 1 && before.filter((r) => r.raw === t.raw).length === candidates.length
-          ? candidates.find((r) => r.line === t.line)
-          : !candidates.length && !t.detached && rows.length === before.length
-            ? rows.find((r) => r.line === t.line && !doc.tasks.some((k) => k.id !== t.id && k.raw === r.raw))
-            : undefined
+    const row = findLinkedRow(t, rows, before, doc.tasks)
     if (!row || !row.raw || row.raw.length > 5000) return { ...t, detached: true }
     return {
       ...t,
       ...row,
+      anchor: t.anchor || row.anchor,
       text: plain(row.raw) || row.raw,
       at: t.done && !row.done && t.at < Date.now() ? 0 : t.at,
       detached: false,
     }
   })
-  return { ...doc, body, tasks }
+  return ensureAnchors({ ...doc, body, tasks })
 }
 export function withTask(d: Item, t: Task): Item {
-  const was = d.tasks.find((x) => x.id === t.id)
+  const source = ensureAnchors(d)
+  const was = source.tasks.find((x) => x.id === t.id)
   if (was?.done && !t.done && t.at < Date.now()) t = { ...t, at: 0 }
-  let body = d.body
+  if (was?.anchor && !t.anchor) t = { ...t, anchor: was.anchor }
+  let body = source.body
   if (t.line !== undefined && !t.detached) {
-    const row = rowsOf(body).find((r) => r.line === t.line && r.raw === t.raw)
+    const rows = rowsOf(body) as CheckRow[]
+    const row =
+      (t.anchor && rows.find((r) => r.anchor === t.anchor)) ||
+      rows.find((r) => r.line === t.line && r.raw === t.raw)
     if (row) {
       const lines = body.split('\n')
       if (was ? was.text !== t.text : t.text !== (plain(row.raw) || row.raw)) t = { ...t, raw: t.text }
-      lines[row.line] = lines[row.line].replace(
-        /^(\s*[-+*]\s+\[)[ xX](\]\s+).*$/,
-        (_, a, b) => a + (t.done ? 'x' : ' ') + b + t.raw,
-      )
+      const anchor = t.anchor || row.anchor
+      if (anchor) t = { ...t, anchor, line: row.line }
+      lines[row.line] = writeChecklistLine(lines[row.line], t.done, t.raw || row.raw, anchor)
       body = lines.join('\n')
     } else t = { ...t, detached: true }
   }
   return {
-    ...d,
+    ...source,
     body,
-    title: d.kind === 'task' ? t.text.slice(0, 600) : d.title,
-    tasks: was ? d.tasks.map((x) => (x.id === t.id ? t : x)) : [...d.tasks, t],
+    title: source.kind === 'task' ? t.text.slice(0, 600) : source.title,
+    tasks: was ? source.tasks.map((x) => (x.id === t.id ? t : x)) : [...source.tasks, t],
   }
+}
+export function settlePlans(doc: Item, today?: string) {
+  let next = ensureAnchors(doc)
+  for (const task of [...next.tasks]) {
+    const current = next.tasks.find((t) => t.id === task.id)
+    if (current?.repeat && current.done) next = withTask(next, advanceRecurring(current, today))
+  }
+  return next
 }
 export function cloneDoc(item: Item): Item {
   return {

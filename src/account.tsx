@@ -34,7 +34,9 @@ import {
 } from './data'
 import { Modal, Submit, Empty } from './ui'
 import { backup, chooseFile, inspectBackup, restoreItems, type BackupPreview } from './files'
+import { formatBytes, restoreShelfBackup } from './ebookBackup'
 import type { BackupItem } from './importDoc'
+import type { ShelfBackup } from './ebookTypes'
 import { ShareLink } from './share'
 import QRCode from 'qrcode'
 import { native, platform, serviceOrigin, serviceHost, selectServer } from './native'
@@ -384,7 +386,10 @@ export function Settings({
     [code, C] = useState(''),
     [email, E] = useState(''),
     [guest, G] = useState(0)
-  const [preview, setPreview] = useState<{ items: BackupItem[]; preview: BackupPreview } | null>(null)
+  const [preview, setPreview] = useState<{ items: BackupItem[]; preview: BackupPreview; shelf?: ShelfBackup } | null>(
+    null,
+  )
+  const [ownedRooms, setOwnedRooms] = useState<{ title: string; people: number }[]>([])
   const root = '账户与设置'
   const go = (name: string) => {
     set(name)
@@ -396,10 +401,15 @@ export function Settings({
   }
   const load = () => {
     if (s.account)
-      Promise.all([api<Device[]>('devices'), api<Share[]>('shares')])
-        .then(([dev, sh]) => {
+      Promise.all([
+        api<Device[]>('devices'),
+        api<Share[]>('shares'),
+        api<{ rooms: { title: string; role: string; people: number }[] }>('team'),
+      ])
+        .then(([dev, sh, team]) => {
           D(dev)
           S(sh)
+          setOwnedRooms(team.rooms.filter((room) => room.role === 'owner'))
         })
         .catch((e) => msg(e.message))
     localEntries('guest').then((list) => G(list.length))
@@ -416,7 +426,12 @@ export function Settings({
     if (
       !confirm(
         (pending().length ? '还有 ' + pending().length + ' 条未同步修改会一起失去。' : '') +
-          '永久删除此账号、私人书库、全部同步文档和外链？此操作无法恢复。',
+          '永久删除此账号、私人书库、全部同步文档和外链？此操作无法恢复。' +
+          (ownedRooms.length
+            ? ' 你创建的 ' +
+              ownedRooms.length +
+              ' 篇协作文档会交给其他成员继续保留；没有其他成员的文档会一起删除。'
+            : ''),
       )
     )
       return
@@ -477,8 +492,8 @@ export function Settings({
             </>
           )}
           <h3 className="settings-label">数据与设备</h3>
-          {btn('导出完整备份', <Download />, backup)}
-          <small>个人备份不含协作空间、私人书库和本机电子书。</small>
+          {btn('导出完整备份', <Download />, () => void backup())}
+          <small>个人备份包含笔记、书架目录、划线批注和阅读统计。章节正文仍保存在本机书架或私人书库。</small>
           {btn('从备份导入', <Upload />, async () => {
             try {
               setPreview(await inspectBackup(await chooseFile('.json')))
@@ -526,7 +541,12 @@ export function Settings({
             将新增 {preview.preview.count} 条记录，其中文档 {preview.preview.docs}、备忘 {preview.preview.memos}、文件夹{' '}
             {preview.preview.folders}、计划 {preview.preview.tasks}、图片 {preview.preview.images}。
           </p>
-          <p className="hint">已有内容保留。不会恢复外链或开启旧提醒。重复导入会再生成副本。</p>
+          <p>
+            文件大小 {formatBytes(preview.preview.bytes)}。书架目录 {preview.preview.books} 本，划线与批注{' '}
+            {preview.preview.highlights} 条，阅读统计 {preview.preview.statsDays} 天
+            {preview.preview.shelfBytes ? '，书架部分 ' + formatBytes(preview.preview.shelfBytes) : ''}。
+          </p>
+          <p className="hint">已有内容保留。不会恢复外链或开启旧提醒。重复导入会再生成副本。书架进度会写回本机已有的同名书籍。</p>
           {preview.preview.titles.length ? (
             <ul>
               {preview.preview.titles.map((title) => (
@@ -541,6 +561,7 @@ export function Settings({
             onClick={async () => {
               try {
                 const n = await restoreItems(preview.items)
+                if (preview.shelf) await restoreShelfBackup(current().space, preview.shelf)
                 close()
                 notify('已导入 ' + n + ' 条记录')
               } catch (e) {
@@ -673,6 +694,19 @@ export function Settings({
             <p className="warning">
               {pending().length ? '还有 ' + pending().length + ' 条未同步修改。' : ''}
               注销后将永久删除所有同步资料。请先导出备份。
+              {ownedRooms.length > 0 && (
+                <>
+                  {' '}
+                  你创建的协作文档会先移交给其他已加入成员，任务、评论和历史会保留。
+                  <ul>
+                    {ownedRooms.map((room) => (
+                      <li key={room.title + room.people}>
+                        {room.title} · {room.people} 人
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
             </p>
           )}
           <PasswordInput

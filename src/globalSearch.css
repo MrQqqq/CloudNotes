@@ -1,0 +1,32 @@
+.search-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 14px;
+}
+.search-scopes button {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--well);
+  color: var(--sub);
+}
+.search-scopes button.active,
+.search-scopes button[aria-selected='true'] {
+  background: var(--active);
+  color: var(--accent);
+  font-weight: 600;
+}
+.global-search .search-active,
+.global-search .list-action.search-active {
+  background: var(--soft);
+}
+.search-help {
+  margin-top: 12px;
+}
+@media (max-width: 640px) {
+  .search-scopes button {
+    min-height: 40px;
+    flex: 1 1 40%;
+  }
+}

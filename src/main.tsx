@@ -29,7 +29,6 @@ import {
   Maximize2,
   Minimize2,
   ChevronDown,
-  CheckCircle2,
   Bell,
   ImagePlus,
   SendHorizontal,
@@ -62,8 +61,20 @@ import { type EditTask, type ViewDoc, Modal, Empty, SyncStatus, DocRow, Toast, e
 import { backup, chooseFile, imageFile, addPicture } from './files'
 import { readImportedDoc } from './importDoc'
 import { Auth, Settings as Account, Merge } from './account'
-import { Writer, DeleteDialog, Organize } from './editor'
-import { Planner, Reminders, TaskDialog, type TaskEditor, pairs } from './plans'
+import { Reminders, TaskDialog, type TaskEditor, pairs } from './plans'
+import {
+  Writer,
+  Planner,
+  Books,
+  TeamHub,
+  TeamRoom,
+  GlobalSearch,
+  DeleteDialog,
+  Organize,
+  LazyPane,
+} from './lazyViews'
+import { captureMemo, parseTags } from './editor/memoFlow'
+import './editor/notes.css'
 import { QuickAlarm } from './DateControls'
 import { taskInView, teamTaskInView, reminderTime } from './calendar'
 import { PublicPage } from './share'
@@ -71,15 +82,12 @@ import './style.css'
 import { native, platform } from './native'
 import { Welcome, Templates, Gallery, Overview, useDesign, DesignPanel, Artwork } from './desk'
 import './workspace.css'
-import { Assigned, TeamHub, CreateRoom } from './teamHub'
+import { Assigned, CreateRoom } from './teamHub'
 import { useTeam, type Location as TeamLocation } from './teamClient'
-import { TeamRoom } from './teamRoom'
 import './collaboration.css'
 import './planner.css'
-import { Books } from './books'
 import './surfaces.css'
 import './writing.css'
-import 'katex/dist/katex.min.css'
 import './commandBar.css'
 
 const modifier = platform === 'macOS' || platform === 'iPadOS' || platform === 'iOS' ? '⌘' : 'Ctrl'
@@ -98,7 +106,12 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
     [assets, I] = useState<Item['assets']>({}),
     [popup, P] = useState(''),
     [url, U] = useState(''),
-    [loading, B] = useState(false)
+    [loading, B] = useState(false),
+    [tags, setTags] = useState(''),
+    [folder, setFolder] = useState('')
+  const folders = Object.values(s.entries)
+    .map((entry) => entry.item)
+    .filter((item) => item.kind === 'folder' && !item.deleted)
   const input = useRef<HTMLTextAreaElement>(null)
   const key = s.space + ':capture'
   const draft = useRef(false)
@@ -112,19 +125,25 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
           T(v.text)
           I(v.assets)
           A(v.time)
+          if (typeof v.tags === 'string') setTags(v.tags)
+          if (typeof v.folder === 'string') setFolder(v.folder)
         }
       })
     return () => {
       live = false
     }
   }, [key])
-  function saveDraft(t = text, images = assets, alarm = time, kind = mode) {
+  function saveDraft(t = text, images = assets, alarm = time, kind = mode, nextTags = tags, nextFolder = folder) {
     draft.current = true
     T(t)
     A(alarm)
     I(images)
+    setTags(nextTags)
+    setFolder(nextFolder)
     localDB
-      .then((db) => db.put('meta', { text: t, time: alarm, assets: images, mode: kind }, key))
+      .then((db) =>
+        db.put('meta', { text: t, time: alarm, assets: images, mode: kind, tags: nextTags, folder: nextFolder }, key),
+      )
       .catch(() => notify('本机空间不足，无法保存草稿'))
   }
   function draftTask() {
@@ -153,7 +172,7 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
       },
     })
   }
-  async function submit() {
+  async function submit(openAfter = false) {
     if (!text.trim() || loading) return
     if (isTask && !validTask()) return
     try {
@@ -162,17 +181,23 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
       P('alarm')
       return
     }
+    const values = parseTags(tags)
+    if (values.length > 100 || values.some((v) => v.length > 80)) {
+      notify('标签过多或名称太长')
+      return
+    }
     const d = isTask
       ? blank('task', { title: text.trim(), tasks: [draftTask()] })
-      : blank('memo', { body: text.trim(), assets, mode: 'rich' })
+      : captureMemo({ body: text, assets, tags: values, folder })
     if (!isTask && time)
       d.tasks = [{ ...task(visibleTitle(d), time.slice(0, 10)), at: new Date(time).getTime(), whole: true }]
     B(true)
     await put(d)
     if (!current().storageError) {
-      saveDraft('', {}, '')
+      saveDraft('', {}, '', mode, '', '')
       expand(false)
       notify(isTask ? '已加入计划' : '已存入收件箱')
+      if (!isTask && openAfter) open(d.id)
     }
     B(false)
   }
@@ -246,7 +271,7 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
             e.key === 'Enter'
           ) {
             e.preventDefault()
-            void submit()
+            void submit(!isTask && e.shiftKey)
           }
         }}
         onPaste={(e) => {
@@ -282,6 +307,36 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
           ))}
         </div>
       )}
+      {!isTask && (
+        <div className="capture-assign">
+          <label>
+            标签
+            <input
+              value={tags}
+              disabled={loading}
+              placeholder="学习 读书会"
+              aria-label="速记标签"
+              onChange={(e) => saveDraft(text, assets, time, mode, e.target.value, folder)}
+            />
+          </label>
+          <label>
+            文件夹
+            <select
+              value={folder}
+              disabled={loading}
+              aria-label="速记文件夹"
+              onChange={(e) => saveDraft(text, assets, time, mode, tags, e.target.value)}
+            >
+              <option value="">收件箱</option>
+              {folders.map((item) => (
+                <option value={item.id} key={item.id}>
+                  {item.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
       <div className="row between record-tools">
         <div className="row tight">
           {isTask ? (
@@ -310,8 +365,8 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
           </button>
         </div>
         <div className="row">
-          <small className="hot">{isTask ? 'Enter' : modifier + ' + Enter'}</small>
-          <button className="primary" disabled={loading || !text.trim()} onClick={submit}>
+          <small className="hot">{isTask ? 'Enter' : modifier + ' + Enter · ' + modifier + ' + Shift + Enter 打开'}</small>
+          <button className="primary" disabled={loading || !text.trim()} onClick={() => void submit()}>
             {isTask ? '添加' : '记录'} <SendHorizontal />
           </button>
         </div>
@@ -396,6 +451,7 @@ function Workspace() {
     [dialog, D] = useState(''),
     [goal, setGoal] = useState<TaskEditor | null>(null),
     [folderName, N] = useState('')
+  const [bookFocus, setBookFocus] = useState('')
   const [writer, W] = useState<{ draft: Item; focus?: string } | null>(null),
     [menu, M] = useState(''),
     [compact, collapse] = useState(() => localStorage.getItem('cn-sidebar') === 'collapsed')
@@ -509,7 +565,7 @@ function Workspace() {
           if (!target) changePlanView('未安排')
           else if (!taskInView(saved, planView, planDay, day)) {
             changePlanDay(target)
-            if (!['月历', '当天', '本周'].includes(planView)) changePlanView('月历')
+            if (!['月历', '当天', '本周', '四象限'].includes(planView)) changePlanView('月历')
           }
         }
       },
@@ -645,13 +701,15 @@ function Workspace() {
           {recent.length > 0 && <Templates add={newDoc} more={moreTemplates} />}
         </div>
         <div className="day-block">
-          <Planner
-            key={day}
-            {...{ items: all, open, edit: editPlan }}
-            small
-            date={homeDay}
-            changeDate={changeHomeDay}
-          />
+          <LazyPane>
+            <Planner
+              key={day}
+              {...{ items: all, open, edit: editPlan }}
+              small
+              date={homeDay}
+              changeDate={changeHomeDay}
+            />
+          </LazyPane>
           <Assigned team={team} open={openRoom} compact />
           <Overview
             items={all}
@@ -709,7 +767,11 @@ function Workspace() {
       </div>
     )
   if (room && s.account)
-    return <TeamRoom key={room.id} where={room} account={s.account.id} exit={closeRoom} />
+    return (
+      <LazyPane>
+        <TeamRoom key={room.id} where={room} account={s.account.id} exit={closeRoom} />
+      </LazyPane>
+    )
   return (
     <div className={'app ' + (compact ? 'collapsed ' : '') + (writer ? 'in-editor' : '')}>
       <aside className="side" id="sidebar">
@@ -822,15 +884,18 @@ function Workspace() {
           </button>
         )}
         {show && !show.deleted ? (
-          <Writer
-            key={show.id}
-            item={show}
-            focus={writer?.focus}
-            collaborate={() => D(s.account ? 'team-copy' : 'login')}
-            back={() => W(null)}
-            edit={edit}
-            login={login}
-          />
+          <LazyPane>
+            <Writer
+              key={show.id}
+              item={show}
+              focus={writer?.focus}
+              collaborate={() => D(s.account ? 'team-copy' : 'login')}
+              back={() => W(null)}
+              edit={edit}
+              login={login}
+              open={open}
+            />
+          </LazyPane>
         ) : (
           <>
             <header className="topbar">
@@ -890,28 +955,34 @@ function Workspace() {
             </header>
             <main className="workspace-inner">
               {view === '电子书' ? (
-                <Books space={s.space} login={login} />
+                <LazyPane>
+                  <Books space={s.space} login={login} focusId={bookFocus} />
+                </LazyPane>
               ) : view === '今天' ? (
                 today
               ) : view === '协作' ? (
-                <TeamHub
-                  team={team}
-                  account={s.account?.id}
-                  login={login}
-                  create={() => D('team-new')}
-                  open={openRoom}
-                />
+                <LazyPane>
+                  <TeamHub
+                    team={team}
+                    account={s.account?.id}
+                    login={login}
+                    create={() => D('team-new')}
+                    open={openRoom}
+                  />
+                </LazyPane>
               ) : view === '计划' ? (
-                <Planner
-                  team={team}
-                  openRoom={openRoom}
-                  key={day}
-                  {...{ items: all, open, edit: editPlan }}
-                  date={planDay}
-                  changeDate={changePlanDay}
-                  filter={planView}
-                  changeFilter={changePlanView}
-                />
+                <LazyPane>
+                  <Planner
+                    team={team}
+                    openRoom={openRoom}
+                    key={day}
+                    {...{ items: all, open, edit: editPlan }}
+                    date={planDay}
+                    changeDate={changePlanDay}
+                    filter={planView}
+                    changeFilter={changePlanView}
+                  />
+                </LazyPane>
               ) : (
                 <div className="library">
                   <div className="page-title row between">
@@ -1156,7 +1227,22 @@ function Workspace() {
         </Modal>
       )}
       {dialog === 'search' && (
-        <GlobalSearch entries={docs} items={all} open={open} edit={edit} close={() => D('')} />
+        <LazyPane>
+          <GlobalSearch
+            entries={docs}
+            items={all}
+            rooms={team.rooms}
+            space={s.space}
+            open={open}
+            edit={edit}
+            openRoom={(id) => openRoom({ id })}
+            openBook={(id) => {
+              setBookFocus(id)
+              nav('电子书')
+            }}
+            close={() => D('')}
+          />
+        </LazyPane>
       )}
       {(dialog === 'folder' || dialog === 'rename') && (
         <Modal title={dialog === 'folder' ? '新建文件夹' : '管理文件夹'} onClose={() => D('')}>
@@ -1281,100 +1367,18 @@ function Workspace() {
         </Modal>
       )}
       {dialog === 'organize' && organization && (
-        <Organize item={organization} save={(x) => void put(x)} close={() => D('')} />
+        <LazyPane>
+          <Organize item={organization} save={(x) => void put(x)} close={() => D('')} />
+        </LazyPane>
       )}
       {dialog === 'delete' && organization && (
-        <DeleteDialog d={organization} close={() => D('')} finish={() => D('')} />
+        <LazyPane>
+          <DeleteDialog d={organization} close={() => D('')} finish={() => D('')} />
+        </LazyPane>
       )}
       {goal && <TaskDialog initial={goal} close={() => setGoal(null)} />}
       <Reminders open={open} edit={edit} />
     </div>
-  )
-}
-function GlobalSearch({
-  entries,
-  items,
-  open,
-  edit,
-  close,
-}: {
-  entries: Entry[]
-  items: Item[]
-  open: ViewDoc
-  edit: EditTask
-  close: () => void
-}) {
-  const [query, Q] = useState('')
-  const [taskLimit, limitTasks] = useState(6)
-  const [docLimit, limitDocs] = useState(50)
-  const matches = query.trim()
-    ? pairs(items).filter(({ t }) => t.text.toLowerCase().includes(query.trim().toLowerCase()))
-    : []
-  const found = entries.filter(
-    (e) =>
-      !e.item.deleted &&
-      (e.item.title + ' ' + e.item.body + ' ' + e.item.tags.join(' '))
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  )
-  return (
-    <Modal title="搜索" onClose={close} wide className="global-search">
-      <div className="search-input">
-        <Search />
-        <input
-          data-initial-focus
-          aria-label="搜索文档和计划"
-          placeholder="搜索文档、正文、标签或待办…"
-          value={query}
-          onChange={(e) => {
-            Q(e.target.value)
-            limitTasks(6)
-            limitDocs(50)
-          }}
-        />
-      </div>
-      {query.trim() && matches.length > 0 && (
-        <>
-          <p className="hint">计划 · {matches.length}</p>
-          {matches.slice(0, taskLimit).map(({ item, t }) => (
-            <button
-              className="list-action"
-              key={item.id + t.id}
-              onClick={() => {
-                close()
-                edit(item, t)
-              }}
-            >
-              {t.done ? <CheckCircle2 /> : <ListChecks />}
-              <span className="grow">{t.text}</span>
-              <small>{t.date || t.due || '未安排'}</small>
-            </button>
-          ))}
-          {matches.length > taskLimit && (
-            <button className="text-btn" onClick={() => limitTasks(taskLimit + 10)}>
-              更多计划
-              <ChevronRight />
-            </button>
-          )}
-        </>
-      )}
-      <p className="hint">{query ? found.length + ' 篇文档' : '最近编辑'}</p>
-      {found.slice(0, docLimit).map((entry) => (
-        <DocRow key={entry.item.id} {...{ entry, open, query }} />
-      ))}
-      {found.length > docLimit && (
-        <button className="text-btn" onClick={() => limitDocs(docLimit + 50)}>
-          更多文档
-          <ChevronRight />
-        </button>
-      )}
-      {!found.length && !(query.trim() && matches.length) && (
-        <Empty
-          title={query.trim() ? '没有找到相关内容' : '还没有最近编辑的文档'}
-          hint={query.trim() ? '试试其他标题、标签或关键词' : '输入关键词也可以搜索计划'}
-        />
-      )}
-    </Modal>
   )
 }
 function App() {
