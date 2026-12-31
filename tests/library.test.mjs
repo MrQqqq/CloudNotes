@@ -261,14 +261,21 @@ test('完整客户端上传、重新缓存、离线标记、冲突选择和仅�
   await mobile.api('library', { action: 'progress', id: listing.id, reading, revision: 2 })
   const newer = { ...saved, progress: 87, pending: true, stamp: saved.stamp + 1 }
   await local.saveBook(space, newer)
-  await assert.rejects(cloud.syncProgress(space, newer, false), /另一台设备/)
-  globalThis.confirm = () => false
-  assert.equal((await cloud.syncProgress(space, newer, true)).pending, true)
-  const choices = [false, true]
-  globalThis.confirm = () => choices.shift()
-  const resolved = await cloud.syncProgress(space, newer, true)
-  assert.equal(resolved.progress, 0)
-  assert.equal(resolved.pending, false)
+  const picked = await cloud.pickProgress(space, (await local.shelf(space))[0], 'cloud')
+  assert.equal(picked.progress, 0)
+  assert.equal(picked.pending, false)
+  const again = { ...picked, progress: 87, pending: true, stamp: picked.stamp + 1 }
+  await local.saveBook(space, again)
+  await mobile.api('library', {
+    action: 'progress',
+    id: listing.id,
+    reading: { ...reading, progress: 12, marks: [{ id: 'cloud-mark', index: 0, ratio: 0, snippet: '云端' }] },
+    revision: (await mobile.api('library', { action: 'get', id: listing.id })).revision,
+  })
+  const merged = await cloud.syncProgress(space, (await local.shelf(space))[0], false)
+  assert.equal(merged.pending, false)
+  assert.equal(merged.progress, 87)
+  assert.ok(merged.marks.some((mark) => mark.id === 'cloud-mark'))
   await cloud.removeCloud(space, (await cloud.library(space)).books[0])
   assert.equal((await local.shelf(space))[0].cloudId, undefined)
   assert.deepEqual(await local.loadChapters(space, cached.id), novel.chapters)

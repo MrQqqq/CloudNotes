@@ -1,5 +1,6 @@
 import { registerLibrary } from './library.mjs'
 import { preserveOwnedRooms, registerTeam } from './team.mjs'
+import { registerTeamReminders } from './teamReminders.mjs'
 import { spawn } from 'node:child_process'
 import express from 'express'
 import { desktopConnection } from './lan.mjs'
@@ -212,9 +213,10 @@ export function createApp({ catalogRequest, home = process.env.XY_DATA || resolv
   })
   app.use('/api', signed)
   registerTeam(app, store, { extract, limit })
+  const scanReminders = registerTeamReminders(app, store, { extract })
   const cleanLibrary = registerLibrary(app,store,{extract,limit,request:catalogRequest})
   const cleanStore = store.cleanup
-  store.cleanup = () => { cleanStore();cleanLibrary() }
+  store.cleanup = () => { cleanStore();cleanLibrary();scanReminders() }
   if (lan) {
     app.get('/api/lan', (req, res) => res.json(lan.status(req)))
     app.post('/api/lan', async (req, res) => res.json(await lan.set(req)))
@@ -436,6 +438,7 @@ export function createApp({ catalogRequest, home = process.env.XY_DATA || resolv
           if ([404, 410].includes(e.statusCode)) run('DELETE FROM subscriptions WHERE sid=?', row.sid)
         }
       }
+      scanReminders()
     } finally {
       running = false
     }

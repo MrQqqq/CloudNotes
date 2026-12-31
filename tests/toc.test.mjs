@@ -17,7 +17,7 @@ async function epub(body, nav = '', ncx = '') {
     'O/dir/toc.ncx': strToU8('<ncx><navMap>' + ncx + '</navMap></ncx>'),
     'O/text/a 1.xhtml': strToU8('<html><head><title>卷首</title></head><body>' + body + '</body></html>'),
   })
-  return (await readBook(new File([data], 'test.epub'))).chapters
+  return (await readBook(new File([data], 'test.epub'))).chapters.map(({ title, text }) => ({ title, text }))
 }
 
 test('EPUB 3 同文件多章按锚点定位，目录优先，不串入页码、地标和相同位置的旧 NCX', async () => {
@@ -80,10 +80,13 @@ test('HTML 目录按内部链接定位，脚注与返回链接不另起一章', 
   const html =
     '<nav><a href="#a">春分</a><a href="#b">夏至</a></nav><div id="a">百花开。<a href="#note">注</a></div><p id="b">蝉鸣。</p><p id="note">说明</p>'
   const { chapters } = await readBook(new File([html], 'test.html'))
-  assert.deepEqual(chapters, [
-    { title: '春分', text: '百花开。注' },
-    { title: '夏至', text: '蝉鸣。\n说明' },
-  ])
+  assert.deepEqual(
+    chapters.map(({ title, text }) => ({ title, text })),
+    [
+      { title: '春分', text: '百花开。注' },
+      { title: '夏至', text: '蝉鸣。\n说明' },
+    ],
+  )
 })
 test('FB2、Markdown、DOCX、ODT 目录按对应标题分节，首尾文字完整', async () => {
   const files = [
@@ -122,7 +125,7 @@ test('FB2、Markdown、DOCX、ODT 目录按对应标题分节，首尾文字完�
   ]
   for (const [ext, file] of files)
     assert.deepEqual(
-      (await readBook(new File([file], 'test.' + ext))).chapters,
+      (await readBook(new File([file], 'test.' + ext))).chapters.map(({ title, text }) => ({ title, text })),
       [
         { title: '海', text: '蓝。' },
         { title: '雪', text: '白。' },

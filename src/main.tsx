@@ -88,6 +88,7 @@ import { Welcome, Templates, Gallery, Overview, useDesign, DesignPanel, Artwork 
 import './workspace.css'
 import { Assigned, CreateRoom } from './teamHub'
 import { useTeam, type Location as TeamLocation } from './teamClient'
+import { TeamReminderBadge, TeamReminderHost, useTeamReminders } from './teamReminders'
 import './collaboration.css'
 import './planner.css'
 import './surfaces.css'
@@ -437,6 +438,7 @@ function Workspace() {
   const s = useWorkspace()
   const design = useDesign(s.space)
   const team = useTeam(s.account?.id)
+  const teamReminders = useTeamReminders(s.account?.id)
   const [room, route] = useState<TeamLocation | null>(null)
   function openRoom(where: TeamLocation) {
     nav('协作')
@@ -771,6 +773,7 @@ function Workspace() {
           {name === '协作' && !!team.invitations.length && (
             <em className="invitation-count">{team.invitations.length}</em>
           )}
+          {name === '协作' && <TeamReminderBadge count={teamReminders.unread} />}
           {name === '计划' && planCount > 0 && !phone && <em>{planCount}</em>}
         </button>
       )
@@ -1447,6 +1450,7 @@ function Workspace() {
       )}
       {goal && <TaskDialog initial={goal} close={() => setGoal(null)} />}
       <Reminders open={open} edit={edit} />
+      <TeamReminderHost account={s.account?.id} open={openRoom} />
     </div>
   )
 }
