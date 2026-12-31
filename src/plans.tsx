@@ -29,6 +29,7 @@ import {
   Inbox,
   Users,
   CornerDownLeft,
+  Grid2x2,
 } from 'lucide-react'
 import {
   type Task,
@@ -47,8 +48,21 @@ import {
   rowsOf,
   plain,
   useWorkspace,
+  settlePlans,
 } from './data'
 import { type EditTask, type ViewDoc, Modal, DateStrip, Empty, Submit, TaskRow } from './ui'
+import { completePlanTask, repeatChoices, repeatLabel, type RepeatKind } from './planRecurrence'
+import {
+  PriorityFilter,
+  PriorityPicker,
+  QuadrantView,
+  type PriorityLevel,
+} from './planQuadrants'
+import { filterByPriority, sortPlans } from './planPriority'
+
+import { PomodoroPanel } from './pomodoro'
+import { PlanCalendarBar } from './planCalendarBar'
+import './planPlus.css'
 export type TaskEditor = {
   item: Item
   t: Task
@@ -297,6 +311,73 @@ export function TaskDialog({ initial, close }: { initial: TaskEditor; close: () 
                 </>
               )}
             </div>
+            <PriorityPicker
+              value={t.priority}
+              change={(priority?: PriorityLevel) => patch({ priority })}
+            />
+            <div className="repeat-picker">
+              <span>重复</span>
+              <div className="repeat-choices" role="group" aria-label="重复规则">
+                {repeatChoices.map((choice) => (
+                  <button
+                    type="button"
+                    key={choice.label}
+                    className="chip"
+                    aria-pressed={(t.repeat?.kind || '') === choice.kind}
+                    onClick={() =>
+                      patch({
+                        repeat:
+                          choice.kind === ''
+                            ? undefined
+                            : choice.kind === 'interval'
+                              ? { kind: 'interval', n: t.repeat?.n || 2, unit: t.repeat?.unit || 'day' }
+                              : { kind: choice.kind as RepeatKind },
+                      })
+                    }
+                  >
+                    {choice.label}
+                  </button>
+                ))}
+              </div>
+              {t.repeat?.kind === 'interval' && (
+                <div className="repeat-interval">
+                  <span>每</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={365}
+                    aria-label="重复间隔"
+                    value={t.repeat.n || 1}
+                    onChange={(e) =>
+                      patch({
+                        repeat: {
+                          kind: 'interval',
+                          n: Math.max(1, Math.min(365, Number(e.target.value) || 1)),
+                          unit: t.repeat?.unit || 'day',
+                        },
+                      })
+                    }
+                  />
+                  <select
+                    aria-label="间隔单位"
+                    value={t.repeat.unit || 'day'}
+                    onChange={(e) =>
+                      patch({
+                        repeat: {
+                          kind: 'interval',
+                          n: t.repeat?.n || 1,
+                          unit: e.target.value === 'week' ? 'week' : 'day',
+                        },
+                      })
+                    }
+                  >
+                    <option value="day">天</option>
+                    <option value="week">周</option>
+                  </select>
+                </div>
+              )}
+              {t.repeat && <small>完成后会记下本次，并安排下一次：{repeatLabel(t.repeat)}</small>}
+            </div>
             <label className="check">
               <input
                 type="checkbox"
@@ -342,6 +423,7 @@ const planTabs = [
   ['本周', '周计划', ListChecks],
   ['未来 7 天', '未来 7 天', CalendarClock],
   ['未安排', '未安排', Inbox],
+  ['四象限', '四象限', Grid2x2],
   ['我的分工', '我的分工', Users],
 ] as const
 
@@ -362,20 +444,36 @@ export function Planner({
   const [quick, setQuick] = useState('')
   const [adding, setAdding] = useState(false)
   const [homeMonth, setHomeMonth] = useState(false)
+  const [priority, setPriority] = useState<number | 'all'>('all')
   const monthly = small ? homeMonth : filter === '月历'
   const today = iso()
   const all = filter === '我的分工' ? [] : pairs(items)
   const start = monday(date)
   const week = items.find((d) => !d.deleted && d.kind === 'week' && d.week === start)
-  const list = all
-    .filter(({ t }) => taskInView(t, filter, date, today))
-    .sort(
-      (a, b) =>
-        Number(a.t.done) - Number(b.t.done) ||
-        Number(overdue(b.t, today)) - Number(overdue(a.t, today)) ||
-        (a.t.date || a.t.due).localeCompare(b.t.date || b.t.due) ||
-        (a.t.at || Infinity) - (b.t.at || Infinity),
-    )
+  const list = sortPlans(
+    filterByPriority(
+      all.filter(({ t }) => taskInView(t, filter, date, today)),
+      priority,
+    ),
+    (a, b) =>
+      Number(a.t.done) - Number(b.t.done) ||
+      Number(overdue(b.t, today)) - Number(overdue(a.t, today)) ||
+      (a.t.date || a.t.due).localeCompare(b.t.date || b.t.due) ||
+      (a.t.at || Infinity) - (b.t.at || Infinity),
+  )
+  const quadrantList = sortPlans(
+    filterByPriority(
+      all.filter(({ t }) => !unfinished || !t.done),
+      priority,
+    ),
+    (a, b) => Number(a.t.done) - Number(b.t.done) || a.t.text.localeCompare(b.t.text, 'zh-CN'),
+  )
+  function togglePlan(item: (typeof all)[number]['item'], t: (typeof all)[number]['t']) {
+    const next = completePlanTask(t)
+    void put(settlePlans(withTask(item, next)), true).then(() => {
+      if (t.repeat && !t.done) notify('已完成本次，下次安排在 ' + (next.date || next.due || '未安排'))
+    })
+  }
   const work = team?.mine.filter((w) => teamTaskInView(w, filter, date)) || []
   const shownWork = work.filter((t) => !unfinished || t.status !== 'done')
   const total = list.length + work.length
@@ -426,10 +524,13 @@ export function Planner({
               <CalendarDays />
               我的计划
             </h1>
-            <button onClick={add} className="primary">
-              <Plus />
-              新建计划
-            </button>
+            <div className="plan-tools">
+              <PlanCalendarBar items={items} />
+              <button onClick={add} className="primary">
+                <Plus />
+                新建计划
+              </button>
+            </div>
           </div>
           <div className="tabs" role="group" aria-label="计划视图">
             {planTabs
@@ -450,6 +551,11 @@ export function Planner({
           </div>
         </>
       )}
+      {!small && <PomodoroPanel tasks={all} />}
+      {!small && filter !== '我的分工' && <PriorityFilter value={priority} change={setPriority} />}
+      {filter === '四象限' && !small ? (
+        <QuadrantView list={quadrantList} edit={edit} open={open} toggle={togglePlan} />
+      ) : (
       <div className="agenda-grid">
         {(filter === '当天' || filter === '本周' || monthly) && (
           <>
@@ -709,7 +815,7 @@ export function Planner({
               <TaskRow
                 key={item.id + t.id}
                 {...{ item, t, edit, open }}
-                toggle={() => void put(withTask(item, { ...t, done: !t.done }), true)}
+                toggle={() => togglePlan(item, t)}
                 showDate={monthly || filter !== '当天' || overdue(t, today) || !!t.due}
               />
             ))
@@ -721,6 +827,7 @@ export function Planner({
           )}
         </div>
       </div>
+      )}
     </section>
   )
 }

@@ -1,5 +1,6 @@
 import { zipSync, strToU8 } from 'fflate'
 import { documentBody, type DocumentSource } from './document.ts'
+import { stripAnchors } from '../shared/model.mjs'
 import { documentBlocks, plainDocument, bytes, preparePictures } from './printModel.ts'
 import { htmlFile, epubFile, spreadsheet } from './portable.ts'
 
@@ -32,7 +33,7 @@ export function safeName(input: string) {
  * be exported through the same portable Markdown representation. */
 export function markdownSource(doc: Pick<DocumentSource, 'title' | 'body'>, includeTitle: boolean) {
   const heading = includeTitle && doc.title.trim() ? doc.title.trim() : ''
-  return (heading ? '# ' + heading.replace(/[\\\x60*_{}\[\]()<>#+.!|~]/g, '\\$&') + '\n\n' : '') + doc.body
+  return (heading ? '# ' + heading.replace(/[\\\x60*_{}\[\]()<>#+.!|~]/g, '\\$&') + '\n\n' : '') + stripAnchors(doc.body)
 }
 
 export async function exportFile(doc: DocumentSource, format: Format, input: string, includeTitle: boolean) {

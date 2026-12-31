@@ -1,0 +1,160 @@
+.priority-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+}
+.priority-badge.p1,
+.chip.p1[aria-pressed='true'],
+.quadrant-cell.p1 {
+  --prio: #c2413b;
+}
+.priority-badge.p2,
+.chip.p2[aria-pressed='true'],
+.quadrant-cell.p2 {
+  --prio: #b45309;
+}
+.priority-badge.p3,
+.chip.p3[aria-pressed='true'],
+.quadrant-cell.p3 {
+  --prio: #1d6f9f;
+}
+.priority-badge.p4,
+.chip.p4[aria-pressed='true'],
+.quadrant-cell.p4 {
+  --prio: #4b6772;
+}
+.priority-badge[class*='p'] {
+  color: var(--prio, var(--accent));
+  background: color-mix(in srgb, var(--prio, var(--accent)) 14%, var(--paper));
+}
+.priority-picker,
+.priority-filter,
+.repeat-picker,
+.plan-calendar-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.priority-picker,
+.repeat-picker {
+  flex-direction: column;
+  align-items: stretch;
+}
+.priority-choices,
+.repeat-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.repeat-interval {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.repeat-interval input,
+.repeat-interval select,
+.pomodoro-bind select,
+.pomodoro-prefs input {
+  min-height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 6px 8px;
+  background: var(--paper);
+  color: var(--ink);
+}
+.quadrant-board {
+  display: grid;
+  gap: 14px;
+}
+.quadrant-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.quadrant-cell {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+  background: var(--paper);
+  min-height: 180px;
+}
+.quadrant-cell header {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-bottom: 8px;
+}
+.quadrant-cell header svg {
+  width: 18px;
+  color: var(--prio, var(--accent));
+}
+.quadrant-cell header small,
+.quadrant-cell .hint {
+  display: block;
+  color: var(--sub);
+  font-size: 12px;
+}
+.quadrant-cell header em {
+  margin-left: auto;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--prio, var(--accent));
+}
+.quadrant-cell .task-row {
+  padding: 10px 0;
+}
+.pomodoro-panel {
+  margin: 12px 0 4px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--well);
+}
+.pomodoro-panel h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+}
+.pomodoro-clock {
+  font: 700 36px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  margin: 8px 0;
+}
+.pomodoro-bind,
+.pomodoro-prefs label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--sub);
+}
+.pomodoro-prefs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.pomodoro-actions {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.plan-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.repeat-mark {
+  color: var(--accent);
+}
+@media (max-width: 760px) {
+  .quadrant-grid,
+  .pomodoro-prefs {
+    grid-template-columns: 1fr;
+  }
+}

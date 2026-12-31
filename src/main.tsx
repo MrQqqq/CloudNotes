@@ -509,7 +509,7 @@ function Workspace() {
           if (!target) changePlanView('未安排')
           else if (!taskInView(saved, planView, planDay, day)) {
             changePlanDay(target)
-            if (!['月历', '当天', '本周'].includes(planView)) changePlanView('月历')
+            if (!['月历', '当天', '本周', '四象限'].includes(planView)) changePlanView('月历')
           }
         }
       },

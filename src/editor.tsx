@@ -5,7 +5,8 @@ import StarterKit from '@tiptap/starter-kit'
 import { writingBlocks } from './typesetting'
 import { Markdown } from '@tiptap/markdown'
 import TaskList from '@tiptap/extension-task-list'
-import TaskItem from '@tiptap/extension-task-item'
+import { AnchoredTaskItem } from './planTaskItem'
+import { attachChecklist } from './planLinks'
 import { TableKit } from '@tiptap/extension-table'
 import Image from '@tiptap/extension-image'
 import Placeholder from '@tiptap/extension-placeholder'
@@ -44,6 +45,8 @@ import {
   useWorkspace,
   relative,
   blank,
+  ensureAnchors,
+  settlePlans,
 } from './data'
 import { ShareDialog, History } from './share'
 import { DocumentTitle, Modal, Preview, errorMsg, SyncStatus, type EditTask } from './ui'
@@ -236,7 +239,7 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
   function body(value: string, n?: number) {
     const d = latest.current
     ref.current = value
-    update({ ...reconcile(d, value), position: n || 0, mode: 'rich' })
+    update({ ...settlePlans(reconcile(d, value)), position: n || 0, mode: 'rich' })
   }
   const editor = useEditor(
     {
@@ -250,7 +253,7 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
         ...writingMarks,
         math,
         TaskList,
-        TaskItem,
+        AnchoredTaskItem,
         TableKit,
         Image.extend({
           renderHTML({ HTMLAttributes: a }) {
@@ -314,14 +317,14 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
   useEffect(() => {
     if (!editor) return
     const prepared = openBody(item.body)
-    if (item.mode === 'rich' && prepared === item.body) return
+    const anchored = ensureAnchors({ ...latest.current, body: prepared, mode: 'rich' })
+    if (item.mode === 'rich' && anchored.body === item.body && prepared === item.body) return
     const converted = {
-      ...latest.current,
-      body: prepared,
+      ...anchored,
       mode: 'rich' as const,
     }
     latest.current = converted
-    ref.current = prepared
+    ref.current = converted.body
     void put(converted)
   }, [editor, item.id])
   function locate(t: Task) {
@@ -419,9 +422,19 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
       notify('这条清单过长，请缩短至 5000 字以内')
       return
     }
-    const attached = item.tasks.find((t) => !t.detached && t.line === row.line)
+    const linked = attachChecklist(item, line)
+    const attached = linked.attached
+    if (linked.doc.body !== item.body) {
+      latest.current = linked.doc
+      void put(linked.doc)
+    }
     D('')
-    edit(item, attached || { ...task(plain(row.raw) || row.raw), ...row }, !attached)
+    edit(
+      linked.doc,
+      attached || { ...task(plain(linked.row!.raw) || linked.row!.raw), ...linked.row },
+      !attached,
+      linked.doc.body !== item.body ? linked.doc.body : undefined,
+    )
   }
   function planSentence() {
     const lines = item.body.split('\n')
@@ -775,7 +788,9 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
           </button>
           {checks.length > 0 && <p className="hint">选择要排入日程的清单项</p>}
           {checks.map((r) => {
-            const t = item.tasks.find((t) => !t.detached && t.line === r.line)
+            const t = item.tasks.find(
+              (t) => !t.detached && ((r.anchor && t.anchor === r.anchor) || t.line === r.line),
+            )
             return (
               <button className="list-action" key={r.line} disabled={!r.raw} onClick={() => planLine(r.line)}>
                 {t ? <Check /> : <Plus />}
