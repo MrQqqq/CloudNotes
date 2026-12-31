@@ -5,6 +5,7 @@ export default defineConfig({
   plugins: [react(), pdfFontPlugin()],
   server: { host: '127.0.0.1', proxy: { '/api': 'http://127.0.0.1:4178' } },
   build: {
+    assetsInlineLimit: 0,
     chunkSizeWarningLimit: 950,
     rollupOptions: {
       output: {
