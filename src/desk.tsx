@@ -14,6 +14,7 @@ import {
   ChevronLeft,
 } from 'lucide-react'
 import { iso, shift, monday, type Item } from './data'
+import { restoreAppChrome } from './native'
 import { Modal, Preview } from './ui'
 import { plannedForWeek } from './calendar'
 import { pairs } from './plans'
@@ -53,8 +54,7 @@ export function useDesign(space: string) {
       const dark = settings.theme === 'dark' || (settings.theme === 'auto' && scheme.matches)
       document.documentElement.dataset.theme = dark ? 'dark' : 'light'
       document.documentElement.dataset.scene = settings.scene
-      const color = document.querySelector('meta[name=theme-color]')
-      if (color) color.setAttribute('content', dark ? '#122027' : '#f4f7f8')
+      if (!document.querySelector('dialog.reader[open]')) restoreAppChrome()
     }
     apply()
     scheme.addEventListener('change', apply)

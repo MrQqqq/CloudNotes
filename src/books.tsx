@@ -36,7 +36,7 @@ import {
   type Chapter,
 } from './bookFormat'
 import { uid, current, blank, put, NetworkError } from './data'
-import { platform, readNativeBooks, scanNativeFolder } from './native'
+import { platform, readNativeBooks, restoreAppChrome, scanNativeFolder, setNativeChrome } from './native'
 import { Modal, errorMsg } from './ui'
 import { useTurnSettings, TurnSettings } from './TurnSettings'
 import { readingFaceCss, readingFaceIds, readingFaces, readReadingFace, type ReadingFace } from './readerFonts'
@@ -807,8 +807,17 @@ function Reader({
       document.removeEventListener('visibilitychange', hide)
       el.close()
       document.body.style.overflow = old
+      restoreAppChrome()
     }
   }, [])
+  useLayoutEffect(() => {
+    const dialog = reader.current
+    if (!dialog) return
+    const color = getComputedStyle(dialog).getPropertyValue('--sheet').trim() || '#faf3e4'
+    const meta = document.querySelector('meta[name=theme-color]')
+    if (meta) meta.setAttribute('content', color)
+    setNativeChrome(color, theme === 'night')
+  }, [theme])
   function showPage(page: number, pages: number) {
     const article = body.current!
     article.style.transform = paged ? 'translate3d(' + -page * 100 + '%,0,0)' : ''

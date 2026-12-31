@@ -82,7 +82,7 @@ node --test tests/api.test.mjs tests/calendar.test.mjs tests/android.test.mjs
 
 ## 4. Android 构建、安装与签名
 
-当前应用包名是 `app.cloudnotes.personal`，最低 API 26，目标 API 36。2.5.0 的 `versionCode` 为 17。升级时保留包名和签名，递增版本号。应用使用 WebView 和本地静态资源，脚本直接调用 SDK 工具。
+当前应用包名是 `app.cloudnotes.personal`，最低 API 26，目标 API 36。2.5.0 的 `versionCode` 为 18。升级时保留包名和签名，递增版本号。应用使用 WebView 和本地静态资源，脚本直接调用 SDK 工具。
 
 ### 准备工具链
 

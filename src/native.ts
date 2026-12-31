@@ -12,6 +12,7 @@ interface AndroidBridge {
   abortExport(): void
   pickedBooks?(): string
   scanFolder?(id: number): void
+  setChrome?(color: string, dark: boolean): void
 }
 type NativeBook = { id: number; name: string; size: number }
 declare global {
@@ -71,6 +72,54 @@ function send(start: (id: number) => void, timeout = 35000) {
       reject(e)
     }
   })
+}
+function chromeHex(color: string) {
+  const value = color.trim()
+  if (/^#[0-9a-fA-F]{6}$/.test(value)) return value.toLowerCase()
+  if (/^#[0-9a-fA-F]{3}$/.test(value))
+    return (
+      '#' +
+      value
+        .slice(1)
+        .split('')
+        .map((c) => c + c)
+        .join('')
+        .toLowerCase()
+    )
+  const probe = document.createElement('span')
+  probe.style.color = value
+  document.body.appendChild(probe)
+  const rgb = getComputedStyle(probe).color
+  probe.remove()
+  const parts = rgb.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/)
+  if (!parts) return '#f4f7f8'
+  return (
+    '#' +
+    parts
+      .slice(1, 4)
+      .map((n) => Number(n).toString(16).padStart(2, '0'))
+      .join('')
+  )
+}
+export function setNativeChrome(color: string, dark: boolean) {
+  try {
+    android?.setChrome?.(chromeHex(color), dark)
+  } catch {
+    /* Older APKs keep the original system bar colors. */
+  }
+}
+export function appChrome() {
+  const dark = document.documentElement.dataset.theme === 'dark'
+  const color =
+    getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() ||
+    (dark ? '#101b22' : '#f4f7f8')
+  return { color, dark }
+}
+export function restoreAppChrome() {
+  const { color, dark } = appChrome()
+  const meta = document.querySelector('meta[name=theme-color]')
+  if (meta) meta.setAttribute('content', color)
+  setNativeChrome(color, dark)
 }
 export async function selectServer(value: string) {
   const result = apple

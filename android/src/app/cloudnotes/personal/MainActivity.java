@@ -7,6 +7,7 @@ import android.content.ClipData;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.database.Cursor;
+import android.graphics.Color;
 import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
@@ -15,7 +16,9 @@ import android.provider.DocumentsContract;
 import android.provider.OpenableColumns;
 import android.util.Base64;
 import android.view.View;
+import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -59,6 +62,7 @@ public final class MainActivity extends Activity {
     private final Object pickedLock = new Object();
     private final ArrayList<PickedBook> picked = new ArrayList<>();
     private SharedPreferences prefs;
+    private FrameLayout frame;
     private WebView web;
     private ValueCallback<Uri[]> picker;
     private int folderScanId;
@@ -80,8 +84,7 @@ public final class MainActivity extends Activity {
     public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("cloudnotes", MODE_PRIVATE);
-        FrameLayout frame = new FrameLayout(this);
-        frame.setBackgroundColor(0xffffffff);
+        frame = new FrameLayout(this);
         web = new WebView(this);
         frame.addView(web, new FrameLayout.LayoutParams(-1, -1));
         if (Build.VERSION.SDK_INT >= 30) {
@@ -94,6 +97,7 @@ public final class MainActivity extends Activity {
             });
         }
         setContentView(frame);
+        applyChrome("#F4F7F8", false);
         WebSettings settings = web.getSettings();
         settings.setAllowFileAccess(false);
         // File pickers return content:// URIs. Disabling content access makes
@@ -186,6 +190,39 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void applyChrome(String color, boolean dark) {
+        int parsed;
+        try {
+            parsed = Color.parseColor(color);
+        } catch (IllegalArgumentException ignored) {
+            return;
+        }
+        if (frame != null) frame.setBackgroundColor(parsed);
+        if (web != null) web.setBackgroundColor(parsed);
+        Window window = getWindow();
+        window.setStatusBarColor(parsed);
+        window.setNavigationBarColor(parsed);
+        if (Build.VERSION.SDK_INT >= 29) window.setNavigationBarContrastEnforced(false);
+        View decor = window.getDecorView();
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = window.getInsetsController();
+            if (controller != null) {
+                int light = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS |
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                controller.setSystemBarsAppearance(dark ? 0 : light, light);
+            }
+        } else {
+            int flags = decor.getSystemUiVisibility();
+            if (dark) flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            else flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (Build.VERSION.SDK_INT >= 27) {
+                if (dark) flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                else flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            decor.setSystemUiVisibility(flags);
+        }
+    }
+
     private void message(String text) {
         runOnUiThread(() -> {
             if (!destroyed) Toast.makeText(this,text,Toast.LENGTH_LONG).show();
@@ -207,6 +244,12 @@ public final class MainActivity extends Activity {
         private String exportName, exportMime;
 
         @JavascriptInterface public String server() { return prefs.getString("origin",""); }
+
+        @JavascriptInterface public void setChrome(final String color, final boolean dark) {
+            runOnUiThread(() -> {
+                if (!destroyed) applyChrome(color, dark);
+            });
+        }
 
         @JavascriptInterface public void connect(int id, String input) {
             network.execute(() -> {

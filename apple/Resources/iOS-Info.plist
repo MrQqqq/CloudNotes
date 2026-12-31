@@ -54,7 +54,7 @@
 		<string>iPhoneSimulator</string>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>14</string>
+	<string>15</string>
 	<key>MinimumOSVersion</key>
 	<string>16.0</string>
 	<key>NSAppTransportSecurity</key>
