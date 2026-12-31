@@ -127,6 +127,7 @@ POST `/api/team/live` 用于读取与提交正文。最初请求示例如下。
 | POST 接口 | action 及主要参数 | 返回与约定 |
 | --- | --- | --- |
 | `/api/library` | `part` 加 `upload,part,chunk` | 客户端生成上传编号。将书名、作者、格式、章节数组组成的 JSON 以 UTF-8 编码，分段后分别转 Base64。序号从 0 开始，每段最多 512 KiB，同一段可重传 |
+| `/api/library` | `status` 加 `upload` | 返回当前账号该上传编号已收到的 `{parts}` 序号数组，并刷新暂存时间，便于中断后续传 |
 | `/api/library` | `commit` 加 `upload,parts,reading` | 1 至 128 段。成功返回 `{created,book}`。重复章节内容保留先前进度，缺段返回 409 |
 | `/api/library` | `abort` 加 `upload` | 放弃当前账号对应的临时上传。超过 30 分钟的旧分段在后续清理时删除 |
 | `/api/library` | `get` 加 `id` | 返回详情，其他账号的记录与不存在的记录均返回 404 |

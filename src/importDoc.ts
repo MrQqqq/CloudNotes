@@ -1,6 +1,8 @@
 import { unzipSync, strFromU8 } from 'fflate'
 import { schema, visibleTitle } from '../shared/model.mjs'
+import { shelfBackupSchema } from '../shared/ebook.mjs'
 import { openBody } from './writing.ts'
+import type { ShelfBackup } from './ebookTypes.ts'
 
 export type ImportedAssets = Record<string, string>
 export type BackupItem = ReturnType<typeof schema.parse>
@@ -12,15 +14,26 @@ export type BackupPreview = {
   tasks: number
   images: number
   titles: string[]
+  bytes: number
+  books: number
+  highlights: number
+  statsDays: number
+  shelfBytes: number
 }
 const uid = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) => n.toString(16).padStart(2, '0')).join('')
 export async function inspectBackup(file: File) {
-  if (file.size > 32_000_000) throw Error('备份文件过大，请先确认是否为个人 JSON')
+  if (file.size > 48_000_000) throw Error('备份文件过大，请先确认是否为个人 JSON')
   const data = JSON.parse(await file.text())
   if (!['xuye', 'cloudnotes'].includes(data.app) || data.version !== 1 || !Array.isArray(data.items))
     throw Error('请选择 CloudNotes 导出的备份文件')
   const list: BackupItem[] = data.items.map((x: unknown) => schema.parse(x))
+  let shelf: ShelfBackup | undefined
+  if (data.shelf) {
+    const encoded = new TextEncoder().encode(JSON.stringify(data.shelf)).length
+    if (encoded > 8_000_000) throw Error('书架备份超过 8 MB，请精简划线后再导入')
+    shelf = shelfBackupSchema.parse(data.shelf)
+  }
   const preview: BackupPreview = {
     count: list.length,
     docs: list.filter((x) => x.kind === 'doc').length,
@@ -32,8 +45,13 @@ export async function inspectBackup(file: File) {
       .filter((x) => x.kind === 'doc' || x.kind === 'memo')
       .slice(0, 8)
       .map((x) => visibleTitle(x)),
+    bytes: file.size,
+    books: shelf?.books.length || 0,
+    highlights: shelf?.highlights.length || 0,
+    statsDays: shelf?.stats.days.length || 0,
+    shelfBytes: shelf ? new TextEncoder().encode(JSON.stringify(shelf)).length : 0,
   }
-  return { items: list, preview }
+  return { items: list, preview, shelf }
 }
 const maxImportText = 950000
 const maxImportZip = 8_000_000

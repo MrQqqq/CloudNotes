@@ -38,6 +38,7 @@ const actions = z.discriminatedUnion('action', [
       .max(Math.ceil(block / 3) * 4),
   }),
   z.object({ action: z.literal('abort'), upload: key }),
+  z.object({ action: z.literal('status'), upload: key }),
   z.object({ action: z.literal('commit'), upload: key, parts: seq.max(128), reading }),
   z.object({ action: z.literal('get'), id: key }),
   z.object({ action: z.literal('body'), id: key, part }),
@@ -152,6 +153,17 @@ export function registerLibrary(app, store, { extract, limit, request = fetch })
         if (a.action === 'abort') {
           run('DELETE FROM library_uploads WHERE uid=? AND upload=?', uid, a.upload)
           return { ok: true }
+        }
+        if (a.action === 'status') {
+          clean()
+          const rows = all(
+            'SELECT part FROM library_uploads WHERE uid=? AND upload=? ORDER BY part',
+            uid,
+            a.upload,
+          )
+          if (rows.length)
+            run('UPDATE library_uploads SET stamp=? WHERE uid=? AND upload=?', Date.now(), uid, a.upload)
+          return { parts: rows.map((row) => row.part) }
         }
         if (a.action === 'part') {
           clean()
