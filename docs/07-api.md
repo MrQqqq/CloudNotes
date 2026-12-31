@@ -22,6 +22,10 @@
 | GET `/api/read/:token` | 分享令牌 | `{body:{title,body,assets},stamp,expires}`。每分钟限 240 次，撤回或过期为 404 |
 | GET `/s/:token` | 分享令牌 | 返回 HTML 外壳，内容由网页再取 `/api/read/:token` |
 | GET `/downloads/CloudNotes.apk` | 无 | APK 文件，未随包提供时为 404。先看 `/api/me` 的 `apk` |
+| POST `/api/clip/token` | `email,password` | `{ok,id,email,token}`，供网页剪藏扩展登录。每 10 分钟限 20 次 |
+| POST `/api/clip` | `title,url,text,excerpt,destination` | 已登录会话或 `x-clip-token` 时写入账号；本机未登录时进入本地剪藏队列。`destination` 取 `inbox`、`notes` 或 `reading` |
+| GET `/api/clips` | 无 | 仅本机回环地址可读取尚未导入的剪藏队列 |
+| POST `/api/clips/ack` | `ids` | 仅本机回环地址可确认并移除已导入的剪藏 |
 
 `mode` 取 `register`、`login`、`reset`。`device` 长度为 1 到 100，邮箱转小写，密码 8 到 128。启用注册邀请码时 `register` 要带 `access`。启用 SMTP 后注册、重设密码需要 `code`，未启用时无法重设。临时局域网入口只接受 `login`。
 
