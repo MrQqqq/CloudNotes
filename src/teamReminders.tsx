@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Bell } from 'lucide-react'
 import { call, current } from './data'
 import type { OpenRoom } from './teamClient'
+import './ebookIllustrations.css'
+import './styles/polish.css'
 
 export type TeamReminder = {
   id: string

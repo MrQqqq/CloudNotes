@@ -21,9 +21,9 @@
 .review-lists section,
 .time-block-tray {
   background: var(--paper);
-  border: 1px solid var(--line);
-  border-radius: 16px;
-  box-shadow: var(--shadow);
+  border: 1px solid var(--polish-line, var(--line));
+  border-radius: var(--polish-radius, 16px);
+  box-shadow: var(--polish-shadow, var(--shadow));
 }
 .time-block-head {
   padding: 16px 18px;

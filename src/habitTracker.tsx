@@ -28,6 +28,7 @@ import {
   type Habit,
 } from './habitStore'
 import './planFocus.css'
+import './styles/polish.css'
 
 const icons = {
   sparkles: Sparkles,

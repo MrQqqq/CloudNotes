@@ -57,8 +57,13 @@
   align-items: center;
   gap: 10px 16px;
   margin: 0 0 14px;
+  padding: 8px 12px;
   font-size: 13px;
   color: var(--muted, #5c675f);
+  border: 1px solid var(--polish-line, var(--line, #d7ddd8));
+  border-radius: var(--polish-radius, 14px);
+  background: var(--paper, #fff);
+  box-shadow: var(--polish-shadow, 0 10px 28px #1730440d);
 }
 .shelf-sync label {
   display: inline-flex;
@@ -75,9 +80,10 @@
   z-index: 30;
   width: min(360px, calc(100vw - 24px));
   padding: 12px;
-  border-radius: 14px;
+  border: 1px solid var(--polish-line, var(--line, #d7ddd8));
+  border-radius: var(--polish-radius, 14px);
   background: var(--sheet, #fff);
-  box-shadow: 0 10px 30px #1b2a241f;
+  box-shadow: var(--polish-shadow, 0 10px 30px #1b2a241f);
 }
 .team-reminders h2 {
   margin: 0 0 8px;

@@ -3,6 +3,7 @@ import { NotebookPen } from 'lucide-react'
 import { blank, notify, put, useWorkspace, type Item } from './data'
 import { buildWeeklyReview, formatWeeklyReview, type WeeklyReview } from './weeklyReviewStore'
 import './planFocus.css'
+import './styles/polish.css'
 
 export function WeeklyReviewPanel({ items }: { items: Item[] }) {
   const space = useWorkspace().space

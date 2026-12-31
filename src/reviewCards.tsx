@@ -12,6 +12,7 @@ import {
   scheduleReview,
   type ReviewCard,
 } from './knowledgeLoop'
+import './styles/polish.css'
 
 const grades = [
   [1, '忘记了'],

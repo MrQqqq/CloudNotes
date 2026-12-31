@@ -10,6 +10,7 @@ import {
   type KnowledgeGraphData,
 } from './knowledgeLoop'
 import { type EditTask, type ViewDoc } from './ui'
+import './styles/polish.css'
 
 const kinds: { id: GraphKind; label: string }[] = [
   { id: 'note', label: '笔记' },

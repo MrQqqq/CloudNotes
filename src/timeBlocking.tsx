@@ -18,6 +18,7 @@ import {
   unscheduledTasks,
 } from './timeBlockStore'
 import './planFocus.css'
+import './styles/polish.css'
 
 const HOUR_HEIGHT = 48
 const START_HOUR = 6

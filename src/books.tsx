@@ -83,6 +83,7 @@ import { ShelfSyncBar, useShelfAutoSync } from './ebookAutoSync.tsx'
 import './ebookIllustrations.css'
 import { LocalTrash } from './bookTrash'
 import './bookTrash.css'
+import './styles/polish.css'
 
 const example: Novel = {
   title: '灯塔来信',

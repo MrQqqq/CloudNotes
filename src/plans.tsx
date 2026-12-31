@@ -69,6 +69,7 @@ import { HabitTracker } from './habitTracker'
 import { WeeklyReviewPanel } from './weeklyReview'
 import './planPlus.css'
 import './planFocus.css'
+import './styles/polish.css'
 export type TaskEditor = {
   item: Item
   t: Task

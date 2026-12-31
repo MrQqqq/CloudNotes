@@ -282,6 +282,52 @@ dialog::backdrop {
   bottom: 112px;
   width: min(640px, calc(100% - 20px));
 }
+.reader-html {
+  letter-spacing: 0.01em;
+}
+.reader-html img {
+  border-radius: 10px;
+  box-shadow: var(--polish-shadow);
+}
+.shelf-sync {
+  padding: 8px 12px;
+  border: 1px solid var(--polish-line);
+  border-radius: var(--polish-radius);
+  background: var(--paper);
+  box-shadow: var(--polish-shadow);
+}
+.team-reminders {
+  border: 1px solid var(--polish-line);
+  border-radius: var(--polish-radius);
+  box-shadow: var(--polish-shadow);
+}
+.team-reminders .reminder-row {
+  border-radius: 11px;
+}
+.time-blocking,
+.habit-tracker,
+.weekly-review {
+  gap: 18px;
+}
+.time-block-head,
+.habit-form,
+.habit-card,
+.review-grid article,
+.review-lists section,
+.time-block-tray,
+.time-block-grid,
+.habit-week {
+  border-color: var(--polish-line);
+  box-shadow: var(--polish-shadow);
+  border-radius: var(--polish-radius);
+}
+.time-blocking h2,
+.habit-tracker h2,
+.weekly-review h2,
+.knowledge-page h1,
+.review-page h1 {
+  letter-spacing: -0.01em;
+}
 .highlight-toolbar .highlight-loop-actions,
 .highlight-card .highlight-loop-actions {
   width: 100%;
