@@ -3,12 +3,13 @@ import DOMPurify from 'dompurify'
 import { readFont, readLayout, fontStyle, layoutStyle } from './layoutTokens.ts'
 import { inkColor } from './ink.ts'
 import { highlightCode, highlightLanguage } from './codeHighlight.ts'
+import { decorateNoteDom, prepareNoteHtmlSource } from './editor/noteMarkup.ts'
 
 export type DocumentSource = { title: string; body: string; assets: Record<string, string> }
 
 // Preview and export must resolve the same local attachments and never fetch external media.
 export function documentBody(body: string, assets: DocumentSource['assets']) {
-  const html = marked.parse(body, { async: false, gfm: true, breaks: true })
+  const html = marked.parse(prepareNoteHtmlSource(body), { async: false, gfm: true, breaks: true })
   const fragment = DOMPurify.sanitize(html, {
     RETURN_DOM_FRAGMENT: true,
     ALLOWED_TAGS: [
@@ -26,6 +27,7 @@ export function documentBody(body: string, assets: DocumentSource['assets']) {
       'strong',
       'del',
       'blockquote',
+      'aside',
       'a',
       'img',
       'h1',
@@ -59,6 +61,8 @@ export function documentBody(body: string, assets: DocumentSource['assets']) {
       'data-font',
       'data-layout',
       'data-math',
+      'data-callout',
+      'data-note',
       'class',
     ],
     ALLOW_DATA_ATTR: false,
@@ -124,7 +128,13 @@ export function documentBody(body: string, assets: DocumentSource['assets']) {
     else el.disabled = true
   })
   fragment.querySelectorAll('a').forEach((a) => {
-    if (!/^(https?:\/\/|mailto:)/i.test(a.getAttribute('href') || '')) {
+    const href = a.getAttribute('href') || ''
+    if (a.classList.contains('wiki-link') || a.hasAttribute('data-note') || href.startsWith('#note/')) {
+      a.classList.add('wiki-link')
+      if (!a.getAttribute('data-note') && href.startsWith('#note/')) a.setAttribute('data-note', href.slice(6))
+      return
+    }
+    if (!/^(https?:\/\/|mailto:)/i.test(href)) {
       a.removeAttribute('href')
       return
     }
@@ -133,5 +143,6 @@ export function documentBody(body: string, assets: DocumentSource['assets']) {
   })
   const box = document.createElement('div')
   box.appendChild(fragment)
+  decorateNoteDom(box)
   return box
 }

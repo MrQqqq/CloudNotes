@@ -30,9 +30,9 @@ Windows 免安装包把 Node.js、服务和前端带到用户电脑，在浏览�
 | --- | --- | --- |
 | 主导航、快速记录、收件箱、搜索 | `src/main.tsx`、`src/globalSearch.tsx` | `src/ui.tsx`、`src/style.css`、`src/workspace.css` |
 | 首页、封面、模板、概览 | `src/desk.tsx` | 设备偏好、账号切换、小屏布局 |
-| 普通文档与清单关联 | `src/editor.tsx`、`src/ui.tsx`、`src/exportFile.ts`、`src/data.ts` | Tiptap 转换、`shared/model.mjs`、历史恢复 |
+| 普通文档与清单关联 | `src/editor.tsx`、`src/ui.tsx`、`src/exportFile.ts`、`src/data.ts`、`src/editor/` | Tiptap 转换、双链、提示块、斜杠指令、`shared/model.mjs`、历史恢复 |
 | 文件、图片、个人备份 | `src/files.ts` | `src/native.ts`、备份格式、分享附件过滤 |
-| 计划、周目标、月历 | `src/plans.tsx`、`src/calendar.ts` | 首页、团队任务、本地时区及跨月用例 |
+| 计划、周目标、月历、四象限、番茄钟 | `src/plans.tsx`、`src/calendar.ts`、`src/planRecurrence.ts`、`src/planQuadrants.tsx`、`src/pomodoro.tsx`、`src/icsCalendar.ts` | 首页、团队任务、本地时区、重复推进、清单锚点及跨月用例 |
 | 登录、推送、手机连接 | `src/account.tsx` | `server/index.mjs`、`server/lan.mjs`、Android 网络层 |
 | 分享、个人历史 | `src/share.tsx` | `makeSnapshot`、`shares` 表、`/s/:token` |
 | 协作首页和编辑器 | `src/teamHub.tsx`、`src/teamRoom.tsx` | `src/teamPanels.tsx`、`src/collaboration.css` |
@@ -49,7 +49,7 @@ Windows 免安装包把 Node.js、服务和前端带到用户电脑，在浏览�
 
 文档数据共用一个 Item 模型。`kind` 取 `memo`、`doc`、`task`、`week` 或 `folder`。编辑界面只提供普通文档，`mode` 保存为 `rich`。旧数据若仍为 `md`，或正文含普通编辑无法直接保留的扩展语法，打开时会转换成普通文档可保留的内容。正文使用 Tiptap 的 Markdown 表示以支持导出，图片由 `assets` 内的文件名映射到 data URL，正文用 `assets/文件名` 引用。`deleted` 保存移入回收站的时间，`archived` 为归档标记。
 
-个人任务保存在所属条目的 `tasks` 中。`date` 表示计划日，`due` 是截止日，`at` 为毫秒时间戳或 0，`goal` 可标记目标周。`line` 和 `raw` 尝试定位清单原句，`whole` 代表整篇提醒，`detached` 表示关联需要核对。`rowsOf` 跳过围栏代码块。`reconcile` 随正文调整任务，`withTask` 按原行与原句校验后把任务更新写回正文。
+个人任务保存在所属条目的 `tasks` 中。`date` 表示计划日，`due` 是截止日，`at` 为毫秒时间戳或 0，`goal` 可标记目标周。`priority` 取 1 到 4，`repeat` 记录重复规则。清单关联优先使用稳定编号 `anchor`，正文里以 `<!--cn:编号-->` 保存。`line` 和 `raw` 继续定位清单原句，`whole` 代表整篇提醒，`detached` 表示关联需要核对。`rowsOf` 跳过围栏代码块。`reconcile` 随正文调整任务，`withTask` 按锚点、原行与原句校验后把任务更新写回正文。重复任务完成后由 `settlePlans` 记下本次并安排下一次。
 
 ### 协作文档
 
@@ -70,6 +70,7 @@ Windows 免安装包把 Node.js、服务和前端带到用户电脑，在浏览�
 | 网页 `xuye-v1` / APK `cloudnotes-android-v1` | `items` 当前条目与待确认请求，`localVersions` 本地版本，`meta` 账号指针、速记和协作草稿 | 以访客或账号为前缀。网页登录切换会通知其他同源标签页 |
 | `cloudnotes-reader` | `books` 元信息、进度、书签和回收站标记，`chapters` 章节数组 | 数据库版本 2。按空间和书籍 ID 分隔 |
 | `cloudnotes-ebook` | `highlights` 划线批注，`stats` 阅读统计，`uploads` 续传会话 | 按空间分隔。个人 JSON 可导出划线、统计和书架目录 |
+| `cloudnotes-focus-v1` | `sessions` 番茄钟记录，`prefs` 专注时长偏好 | 保存在当前设备，按完成时间汇总今日次数和分钟 |
 | localStorage | 外观、阅读参数、排序等 | 本设备偏好 |
 | sessionStorage | `cn-active-tab` 标记协作标签页 | 用于区分不同编辑窗口与其草稿 |
 | Cache Storage | 带内容摘要的应用外壳 | 生产网页安装新缓存后更新，忽略 API 与下载 |

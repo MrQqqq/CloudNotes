@@ -348,6 +348,8 @@ dialog.document-export {
   .writer-controls,
   .table-controls,
   .doc-outline,
+  .backlinks-panel,
+  .memo-inbox-actions,
   .editor-bottom,
   .room-head,
   .team-side,

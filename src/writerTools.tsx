@@ -60,6 +60,7 @@ import {
   Columns3,
   Plus,
   Sigma,
+  MessageSquareWarning,
 } from 'lucide-react'
 import { Modal } from './ui'
 import { notify, plain, rowsOf } from './data'
@@ -81,6 +82,7 @@ import { headings as countHeadings } from './writing'
 import { findText, replaceHits, inks, inkColor, inkToken, type Ink } from './writing'
 import { paintMath } from './formula'
 import { applyTableBatch } from './tableOps'
+import { insertCallout } from './editor/calloutExtension'
 
 export function ToolStrip({ children, label }: { children: ReactNode; label: string }) {
   const element = useRef<HTMLDivElement>(null)
@@ -491,6 +493,13 @@ export function EditorTools({ editor: rich, find, photo, file, view, extras, chi
   const quote = command('引用', Quote, () => editor?.chain().focus().toggleBlockquote().run(), {
     active: active('blockquote'),
   })
+  const callout = command(
+    '高亮提示块',
+    MessageSquareWarning,
+    () => editor && insertCallout(editor, 'info'),
+    { active: active('callout') },
+  )
+  const wiki = command('内部笔记链接', Link, () => editor?.chain().focus().insertContent('[[').run())
   const rule = command('分隔线', Minus, () => editor?.chain().focus().setHorizontalRule().run())
   const table = command('插入表格', Table, () => show('table'), {
     disabled: active('table'),
@@ -573,8 +582,8 @@ export function EditorTools({ editor: rich, find, photo, file, view, extras, chi
     {
       name: '插入',
       groups: [
-        group([...photoTools, linkAction, formula, removeLink, table]),
-        group([check, quote, rule, code]),
+        group([...photoTools, linkAction, wiki, formula, removeLink, table]),
+        group([check, quote, callout, rule, code]),
         group([date, time]),
       ],
     },

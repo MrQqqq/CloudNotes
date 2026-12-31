@@ -58,6 +58,13 @@ import { ExportDialog } from './exportDialog'
 import { useEditorViewport } from './editorViewport'
 import './editorViewport.css'
 import 'katex/dist/katex.min.css'
+import { Callout } from './editor/calloutExtension'
+import { SlashCommand } from './editor/slashCommand'
+import { WikiLink } from './editor/wikiLinkExtension'
+import { BacklinksPanel } from './editor/backlinksPanel'
+import { MemoInboxActions } from './editor/memoInbox'
+import { resolveWikiTarget } from './editor/wikiLink'
+import './editor/notes.css'
 export function Organize({ item, close, save }: { item: Item; close: () => void; save: (d: Item) => void }) {
   const s = useWorkspace()
   const folders = Object.values(s.entries)
@@ -185,9 +192,10 @@ type Props = {
   back: () => void
   edit: EditTask
   login: () => void
+  open?: (id: string) => void
   focus?: string
 }
-export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
+export function Writer({ item, collaborate, back, edit, login, open, focus }: Props) {
   const state = useWorkspace()
   const [dialog, D] = useState(''),
     [preview, V] = useState(false),
@@ -268,6 +276,13 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
           },
         }),
         Placeholder.configure({ placeholder: '从这里继续写…' }),
+        Callout,
+        WikiLink.configure({
+          notes: () => Object.values(current().entries).map((entry) => entry.item),
+          excludeId: () => latest.current.id,
+          onOpen: (id) => open?.(id),
+        }),
+        SlashCommand,
         Markdown,
       ],
       content: openBody(item.body),
@@ -639,9 +654,35 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
               ))}
             </div>
           )}
-          <div className="writing-panes">
+          {item.kind === 'memo' && open && <MemoInboxActions item={item} open={open} />}
+          <div
+            className="writing-panes"
+            onClick={(event) => {
+              const link = (event.target as HTMLElement | null)?.closest?.('a.wiki-link, a[data-note]')
+              if (!link || !open) return
+              const notes = Object.values(current().entries).map((entry) => entry.item)
+              const found = resolveWikiTarget(
+                {
+                  id: link.getAttribute('data-note') || '',
+                  title: link.textContent || '',
+                  label: link.textContent || '',
+                },
+                notes,
+              )
+              if (!found) return
+              event.preventDefault()
+              open(found.id)
+            }}
+          >
             {preview ? <Preview {...item} /> : <EditorContent className="prose" editor={editor} />}
           </div>
+          {open && (
+            <BacklinksPanel
+              note={item}
+              notes={Object.values(state.entries).map((entry) => entry.item)}
+              open={open}
+            />
+          )}
           <div className="editor-bottom">
             <small>
               {plain(item.body).replace(/\s/g, '').length} 字 · 约{' '}
