@@ -78,6 +78,7 @@ export const plain = (s: string) =>
   s
     .replace(/<\/?(?:u|mark|sup|sub|span)>|<span data-(?:ink|font|layout)="[a-z0-9-]+">/gi, '')
     .replace(/!\[[^\]]*\]\([^)]*\)/g, ' [图片] ')
+    .replace(/\[\[(?:[^\]|\n]+\|)?([^\]\n]+)\]\]/g, '$1')
     .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
     .replace(/(^|\n)\s{0,3}(?:#{1,6}\s+|>\s?|[-+*]\s+(?:\[[xX ]\]\s+)?)/g, ' ')
     .replace(/[\x60*_~]/g, '')

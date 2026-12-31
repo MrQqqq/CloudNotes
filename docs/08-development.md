@@ -77,6 +77,7 @@ node --test tests/api.test.mjs tests/calendar.test.mjs tests/android.test.mjs
 | `apple.test.mjs` | 3 | 离线启动、分块导出、模拟消息桥与网页协作 |
 | `android.test.mjs` | 3 | 安装包与网页一致、本机导出桥接、Java 网络层连接真实测试服务 |
 | `files.test.mjs` | 3 | 阅读字体偏好、备份预检、带图片 Markdown ZIP 导回 |
+| `notes.test.mjs` | 4 | 提示块往返、双链解析与反向链接、斜杠指令筛选、速记转文档 |
 
 2.5.0 版共 104 项，包含 iOS、macOS、PWA、ICO 和 Android 图标检查。缺少 `dist/sw.js` 会跳过网页资源验证。缺少 `downloads/CloudNotes.apk` 会跳过包内容核对。没有 `JAVA_HOME` 且上级 `toolchain/` 找不到 JDK 时会跳过 Java 网络验证。源码 ZIP 默认不包含签名和 APK。要完整核对请构建同一版本的 APK 或把与本次构建匹配的发布 APK 放到指定路径。旧 APK 配新 `dist` 会导致资源一致性测试失败。
 

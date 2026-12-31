@@ -3,6 +3,7 @@ import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 import { typography, spanEnd, readFont, readLayout } from './typesetting.ts'
 import { mathMarkup } from './formula.ts'
+import { prepareNoteHtmlSource } from './editor/noteMarkup.ts'
 
 export const inks = {
   ocean: '#1265ae',
@@ -220,13 +221,13 @@ export function looksLikeMarkdown(text: string) {
   const sample = text.trim()
   if (!sample || sample.length > 200000) return false
   return (
-    /^(?:#{1,6}[ \t]|[-*+][ \t]|\d+\.[ \t]|>[ \t]|```|~~~|\|.+\|)/m.test(sample) ||
-    /(?:\*\*[^*]+\*\*|~~[^~]+~~|`[^`]+`|\[[^\]]+\]\([^)]+\)|!\[[^\]]*\]\([^)]+\))/.test(sample)
+    /^(?:#{1,6}[ \t]|[-*+][ \t]|\d+\.[ \t]|>[ \t]|```|~~~|\|.+\||> \[!)/m.test(sample) ||
+    /(?:\*\*[^*]+\*\*|~~[^~]+~~|`[^`]+`|\[[^\]]+\]\([^)]+\)|!\[[^\]]*\]\([^)]+\)|\[\[[^\]\n]+\]\])/.test(sample)
   )
 }
 
 export function richHtml(source: string) {
-  const html = marked.parse(readyRich(source), {
+  const html = marked.parse(prepareNoteHtmlSource(readyRich(source)), {
     async: false,
     gfm: true,
     breaks: true,
@@ -247,6 +248,7 @@ export function richHtml(source: string) {
       'strong',
       'del',
       'blockquote',
+      'aside',
       'a',
       'img',
       'h1',
@@ -280,6 +282,8 @@ export function richHtml(source: string) {
       'data-font',
       'data-layout',
       'data-math',
+      'data-callout',
+      'data-note',
       'class',
     ],
   })

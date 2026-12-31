@@ -148,7 +148,7 @@ export function documentBlocks(root: HTMLElement, pictures = new Map<string, Pic
             tag === 'OL' ? i++ + '. ' : li.querySelector(':scope > input,:scope > p > input') ? '' : '• '
           blocks(li as HTMLElement, indent + 1, quote, marker)
         }
-      } else if (tag === 'BLOCKQUOTE') {
+      } else if (tag === 'BLOCKQUOTE' || (tag === 'ASIDE' && child.dataset.callout)) {
         flush()
         blocks(child, indent, true)
       } else if (tag === 'HR') {

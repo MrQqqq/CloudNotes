@@ -30,7 +30,7 @@ Windows 免安装包把 Node.js、服务和前端带到用户电脑，在浏览�
 | --- | --- | --- |
 | 主导航、快速记录、收件箱、搜索 | `src/main.tsx` | `src/ui.tsx`、`src/style.css`、`src/workspace.css` |
 | 首页、封面、模板、概览 | `src/desk.tsx` | 设备偏好、账号切换、小屏布局 |
-| 普通文档与清单关联 | `src/editor.tsx`、`src/ui.tsx`、`src/exportFile.ts`、`src/data.ts` | Tiptap 转换、`shared/model.mjs`、历史恢复 |
+| 普通文档与清单关联 | `src/editor.tsx`、`src/ui.tsx`、`src/exportFile.ts`、`src/data.ts`、`src/editor/` | Tiptap 转换、双链、提示块、斜杠指令、`shared/model.mjs`、历史恢复 |
 | 文件、图片、个人备份 | `src/files.ts` | `src/native.ts`、备份格式、分享附件过滤 |
 | 计划、周目标、月历 | `src/plans.tsx`、`src/calendar.ts` | 首页、团队任务、本地时区及跨月用例 |
 | 登录、推送、手机连接 | `src/account.tsx` | `server/index.mjs`、`server/lan.mjs`、Android 网络层 |

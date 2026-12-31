@@ -31,6 +31,9 @@ import { exportDoc } from './files'
 import { writingMarks, looksLikeMarkdown, richHtml, openBody } from './writing'
 import { math } from './formula'
 import { EditorTools, TableTools, FindReplace } from './writerTools'
+import { Callout } from './editor/calloutExtension'
+import { SlashCommand } from './editor/slashCommand'
+import './editor/notes.css'
 import { ExportDialog } from './exportDialog'
 import { useRoom, roles, canWrite, type Location, type Section, type Session } from './teamClient'
 import { Tasks, People, Talk, Versions } from './teamPanels'
@@ -62,6 +65,8 @@ function RichBody({ s, discuss, menus }: { s: Session; discuss: (quote: string) 
       TaskList,
       TaskItem,
       TableKit,
+      Callout,
+      SlashCommand,
       Markdown,
       Placeholder.configure({ placeholder: '一起写点什么…' }),
       Image.extend({

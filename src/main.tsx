@@ -63,6 +63,8 @@ import { backup, chooseFile, imageFile, addPicture } from './files'
 import { readImportedDoc } from './importDoc'
 import { Auth, Settings as Account, Merge } from './account'
 import { Writer, DeleteDialog, Organize } from './editor'
+import { captureMemo, parseTags } from './editor/memoFlow'
+import './editor/notes.css'
 import { Planner, Reminders, TaskDialog, type TaskEditor, pairs } from './plans'
 import { QuickAlarm } from './DateControls'
 import { taskInView, teamTaskInView, reminderTime } from './calendar'
@@ -98,7 +100,12 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
     [assets, I] = useState<Item['assets']>({}),
     [popup, P] = useState(''),
     [url, U] = useState(''),
-    [loading, B] = useState(false)
+    [loading, B] = useState(false),
+    [tags, setTags] = useState(''),
+    [folder, setFolder] = useState('')
+  const folders = Object.values(s.entries)
+    .map((entry) => entry.item)
+    .filter((item) => item.kind === 'folder' && !item.deleted)
   const input = useRef<HTMLTextAreaElement>(null)
   const key = s.space + ':capture'
   const draft = useRef(false)
@@ -112,19 +119,25 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
           T(v.text)
           I(v.assets)
           A(v.time)
+          if (typeof v.tags === 'string') setTags(v.tags)
+          if (typeof v.folder === 'string') setFolder(v.folder)
         }
       })
     return () => {
       live = false
     }
   }, [key])
-  function saveDraft(t = text, images = assets, alarm = time, kind = mode) {
+  function saveDraft(t = text, images = assets, alarm = time, kind = mode, nextTags = tags, nextFolder = folder) {
     draft.current = true
     T(t)
     A(alarm)
     I(images)
+    setTags(nextTags)
+    setFolder(nextFolder)
     localDB
-      .then((db) => db.put('meta', { text: t, time: alarm, assets: images, mode: kind }, key))
+      .then((db) =>
+        db.put('meta', { text: t, time: alarm, assets: images, mode: kind, tags: nextTags, folder: nextFolder }, key),
+      )
       .catch(() => notify('本机空间不足，无法保存草稿'))
   }
   function draftTask() {
@@ -153,7 +166,7 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
       },
     })
   }
-  async function submit() {
+  async function submit(openAfter = false) {
     if (!text.trim() || loading) return
     if (isTask && !validTask()) return
     try {
@@ -162,17 +175,23 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
       P('alarm')
       return
     }
+    const values = parseTags(tags)
+    if (values.length > 100 || values.some((v) => v.length > 80)) {
+      notify('标签过多或名称太长')
+      return
+    }
     const d = isTask
       ? blank('task', { title: text.trim(), tasks: [draftTask()] })
-      : blank('memo', { body: text.trim(), assets, mode: 'rich' })
+      : captureMemo({ body: text, assets, tags: values, folder })
     if (!isTask && time)
       d.tasks = [{ ...task(visibleTitle(d), time.slice(0, 10)), at: new Date(time).getTime(), whole: true }]
     B(true)
     await put(d)
     if (!current().storageError) {
-      saveDraft('', {}, '')
+      saveDraft('', {}, '', mode, '', '')
       expand(false)
       notify(isTask ? '已加入计划' : '已存入收件箱')
+      if (!isTask && openAfter) open(d.id)
     }
     B(false)
   }
@@ -246,7 +265,7 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
             e.key === 'Enter'
           ) {
             e.preventDefault()
-            void submit()
+            void submit(!isTask && e.shiftKey)
           }
         }}
         onPaste={(e) => {
@@ -282,6 +301,36 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
           ))}
         </div>
       )}
+      {!isTask && (
+        <div className="capture-assign">
+          <label>
+            标签
+            <input
+              value={tags}
+              disabled={loading}
+              placeholder="学习 读书会"
+              aria-label="速记标签"
+              onChange={(e) => saveDraft(text, assets, time, mode, e.target.value, folder)}
+            />
+          </label>
+          <label>
+            文件夹
+            <select
+              value={folder}
+              disabled={loading}
+              aria-label="速记文件夹"
+              onChange={(e) => saveDraft(text, assets, time, mode, tags, e.target.value)}
+            >
+              <option value="">收件箱</option>
+              {folders.map((item) => (
+                <option value={item.id} key={item.id}>
+                  {item.title}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
       <div className="row between record-tools">
         <div className="row tight">
           {isTask ? (
@@ -310,8 +359,8 @@ function Capture({ open, add }: { open: ViewDoc; add: (draft: TaskEditor) => voi
           </button>
         </div>
         <div className="row">
-          <small className="hot">{isTask ? 'Enter' : modifier + ' + Enter'}</small>
-          <button className="primary" disabled={loading || !text.trim()} onClick={submit}>
+          <small className="hot">{isTask ? 'Enter' : modifier + ' + Enter · ' + modifier + ' + Shift + Enter 打开'}</small>
+          <button className="primary" disabled={loading || !text.trim()} onClick={() => void submit()}>
             {isTask ? '添加' : '记录'} <SendHorizontal />
           </button>
         </div>
@@ -830,6 +879,7 @@ function Workspace() {
             back={() => W(null)}
             edit={edit}
             login={login}
+            open={open}
           />
         ) : (
           <>
