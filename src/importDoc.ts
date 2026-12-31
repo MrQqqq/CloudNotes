@@ -1,6 +1,6 @@
 import { unzipSync, strFromU8 } from 'fflate'
 import { schema, visibleTitle } from '../shared/model.mjs'
-import { openBody } from './writing.ts'
+import { openBody } from './richOpen.ts'
 
 export type ImportedAssets = Record<string, string>
 export type BackupItem = ReturnType<typeof schema.parse>

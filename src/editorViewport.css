@@ -1,0 +1,33 @@
+html.keyboard-open .app.in-editor,
+html.keyboard-open .app.in-editor .workspace,
+html.keyboard-open .room {
+  height: var(--vv-height, 100dvh);
+  max-height: var(--vv-height, 100dvh);
+}
+html.keyboard-open .mobile-nav {
+  display: none;
+}
+html.keyboard-open .app.in-editor .writer {
+  padding-bottom: 0;
+}
+html.keyboard-open .writer-controls,
+html.keyboard-open .team-paper .writer-controls {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+}
+html.keyboard-open .writing-area,
+html.keyboard-open .team-paper {
+  padding-bottom: calc(28px + var(--keyboard-inset, 0px));
+}
+@media (max-width: 780px) {
+  .writer-controls .toolbar .icon,
+  .team-paper .toolbar .icon {
+    min-width: 42px;
+    min-height: 42px;
+  }
+  .writer-body,
+  .team-work {
+    min-height: 0;
+  }
+}

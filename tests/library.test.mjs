@@ -76,6 +76,31 @@ test('私人书库要求登录，上传和读取分段按账号隔离，跨设�
     assert.equal(store.get('SELECT count(*) AS n FROM ' + table + ' WHERE uid=?', uid).n, 0)
 })
 
+test('私人书库可将书籍移入回收站，恢复后继续阅读，永久删除后不可再取回', async (t) => {
+  const { client } = await launch(t)
+  const pc = client('电脑')
+  await pc.auth()
+  await pc.api('library', part(0))
+  await pc.api('library', part(1))
+  const {
+    book: { id, revision },
+  } = await pc.api('library', commit)
+  await pc.api('library', { action: 'trash', id, revision })
+  const listed = await pc.api('library')
+  assert.deepEqual(listed.books, [])
+  assert.equal(listed.trash[0].id, id)
+  await pc.api('library', { action: 'get', id }, 404)
+  await pc.api('library', { action: 'restore', id, revision: listed.trash[0].revision })
+  assert.equal((await pc.api('library')).books[0].id, id)
+  const current = (await pc.api('library')).books[0]
+  await pc.api('library', { action: 'trash', id, revision: current.revision })
+  const again = (await pc.api('library')).trash[0]
+  await pc.api('library', { action: 'purge', id, revision: again.revision })
+  assert.deepEqual((await pc.api('library')).books, [])
+  assert.deepEqual((await pc.api('library')).trash, [])
+  await pc.api('library', { action: 'get', id }, 404)
+})
+
 test('两端进度和书签按版本更新，重试幂等，旧版本不能覆盖或删除新记录', async (t) => {
   const { client, store } = await launch(t)
   const pc = client('电脑'),

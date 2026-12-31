@@ -18,12 +18,16 @@ import {
   library,
   onlineBook,
   onlineSearch,
-  removeCloud,
+  trashCloud,
+  restoreCloud,
+  purgeCloud,
   type Library,
   type Listing,
   type RecordInfo,
   type Results,
 } from './libraryClient'
+import { CloudTrash } from './bookTrash'
+import './bookTrash.css'
 import { native } from './native'
 import { type Book } from './bookShelf'
 import './cloudShelf.css'
@@ -170,11 +174,25 @@ export function CloudShelf({
     })
   }
   function remove(book: RecordInfo) {
-    if (!confirm('从私人书库删除《' + book.title + '》和云端进度、书签？已下载的本机副本仍会保留。')) return
+    if (!confirm('将《' + book.title + '》移入私人书库回收站？已下载的本机副本仍会保留。')) return
     void perform(async (report) => {
-      report('正在从私人书库移除…')
-      await removeCloud(space, book)
+      report('正在移入回收站…')
+      await trashCloud(space, book)
       await refresh()
+      await reload()
+    })
+  }
+  function restore(book: RecordInfo) {
+    void perform(async (report) => {
+      report('正在恢复…')
+      await restoreCloud(space, book)
+      await reload()
+    })
+  }
+  function purge(book: RecordInfo) {
+    if (!confirm('永久删除《' + book.title + '》的云端正文和进度？此操作无法恢复。')) return
+    void perform(async () => {
+      await purgeCloud(space, book)
       await reload()
     })
   }
@@ -417,8 +435,9 @@ export function CloudShelf({
                   ))}
                 </div>
               )}
+              <CloudTrash books={list?.trash ?? []} busy={busy} restore={restore} purge={purge} />
               <p className="shelf-note">
-                仅保存可阅读的正文、章节、进度和书签。请自行保留原始文件。删除云端记录不会删除设备上的离线副本。
+                仅保存可阅读的正文、章节、进度和书签。请自行保留原始文件。移入回收站不会删除设备上的离线副本。
               </p>
             </>
           )}

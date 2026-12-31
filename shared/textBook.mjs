@@ -44,6 +44,61 @@ export function parseTxt(bytes, name) {
   return { title: name, author: '', kind: 'TXT', chapters }
 }
 
+const pause = () => new Promise((ok) => setTimeout(ok, 0))
+
+/** @returns {Promise<{title:string,author:string,kind:'TXT',chapters:{title:string,text:string}[]}>} */
+export async function parseTxtAsync(bytes, name) {
+  if (bytes.length < 256 * 1024) return parseTxt(bytes, name)
+  await pause()
+  const text = decodeBook(bytes).replace(/\r\n?/g, '\n')
+  if (!text.trim() || text.includes('\0')) throw Error('请导入有正文的 TXT 文本')
+  const chapters = []
+  await splitHeadingsAsync(chapters, text, '正文')
+  return { title: name, author: '', kind: 'TXT', chapters }
+}
+
+export async function splitHeadingsAsync(chapters, text, initialTitle) {
+  const rows = text
+    .split('\n')
+    .map((row) => row.trim())
+    .filter(Boolean)
+  if (!rows.length) return
+  const contents = /^(?:目\s*[录錄]|(?:table of )?contents)\s*[:：]?$/i
+  const first = rows.findIndex(isHeading)
+  let start = 0
+  if (first >= 0) {
+    let end = first + 1
+    while (end < rows.length && isHeading(rows[end])) end++
+    const marker = first > 0 && contents.test(rows[first - 1])
+    const repeat = rows.indexOf(rows[first], first + 1)
+    if (end - first >= 2 && (marker || repeat !== -1 || end - first >= 3)) {
+      const stop = repeat !== -1 && repeat <= end ? repeat : end === rows.length ? end : end - 1
+      const preface = rows.slice(0, marker ? first - 1 : first).join('\n')
+      if (preface) addChapter(chapters, initialTitle === '正文' ? '卷首' : initialTitle, preface)
+      addChapter(chapters, '目录', rows.slice(first, stop).join('\n'))
+      start = stop
+    }
+  }
+  let section = initialTitle,
+    lines = [],
+    pending = false
+  for (let i = start; i < rows.length; i++) {
+    if (i && i % 800 === 0) await pause()
+    const row = rows[i]
+    if (isHeading(row)) {
+      if (lines.length) addChapter(chapters, section === '正文' ? '卷首' : section, lines.join('\n'))
+      section = pending ? (section + ' · ' + row).slice(0, 150) : row
+      lines = []
+      pending = true
+    } else {
+      lines.push(row)
+      pending = false
+    }
+  }
+  if (lines.length) addChapter(chapters, section, lines.join('\n'))
+  else if (pending) addChapter(chapters, section, section)
+}
+
 export function splitHeadings(chapters, text, initialTitle) {
   const rows = text
     .split('\n')

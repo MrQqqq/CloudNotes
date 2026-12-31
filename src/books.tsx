@@ -1,5 +1,16 @@
 import { useMemo, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
-import { shelf, loadChapters, insertBook, removeBook, saveBook, type Book, type Point } from './bookShelf'
+import {
+  shelf,
+  trashShelf,
+  loadChapters,
+  insertBook,
+  removeBook,
+  trashBook,
+  restoreBook,
+  saveBook,
+  type Book,
+  type Point,
+} from './bookShelf'
 import {
   BookOpen,
   CloudUpload,
@@ -53,6 +64,8 @@ import {
 import './books.css'
 import { CloudShelf } from './cloudShelf'
 import { syncProgress, uploadBook } from './libraryClient'
+import { LocalTrash } from './bookTrash'
+import './bookTrash.css'
 
 const example: Novel = {
   title: '灯塔来信',
@@ -89,7 +102,15 @@ function Cover({ book }: { book: Book }) {
     </span>
   )
 }
-export function Books({ space, login }: { space: string; login: () => void }) {
+export function Books({
+  space,
+  login,
+  focusId,
+}: {
+  space: string
+  login: () => void
+  focusId?: string
+}) {
   const [tab, view] = useState('本机书架')
   const working = useRef(false)
   const [notice, say] = useState('')
@@ -135,6 +156,7 @@ export function Books({ space, login }: { space: string; login: () => void }) {
     })
   }
   const [books, set] = useState<Book[]>([]),
+    [trashed, setTrashed] = useState<Book[]>([]),
     [reading, open] = useState<{ book: Book; chapters: Chapter[] } | null>(null)
   const [loading, wait] = useState(''),
     [query, search] = useState(''),
@@ -150,6 +172,7 @@ export function Books({ space, login }: { space: string; login: () => void }) {
   }, [issue, !!loading, !!reading])
   async function refresh() {
     set(await shelf(space))
+    setTrashed(await trashShelf(space))
   }
   useEffect(() => {
     let live = true
@@ -158,6 +181,7 @@ export function Books({ space, login }: { space: string; login: () => void }) {
       const local = await shelf(space)
       if (!live) return
       set(local)
+      setTrashed(await trashShelf(space))
       const pending = local.filter((b) => b.pending && b.cloudId)
       if (!pending.length || space === 'guest') return
       if (!navigator.onLine) {
@@ -216,6 +240,17 @@ export function Books({ space, login }: { space: string; login: () => void }) {
       report('本机书架暂时无法读取')
     }
   }
+  useEffect(() => {
+    if (!focusId) return
+    let live = true
+    void shelf(space).then((list) => {
+      const book = list.find((item) => item.id === focusId)
+      if (live && book) void read(book)
+    })
+    return () => {
+      live = false
+    }
+  }, [focusId, space])
   function queueFiles(list: FileList | File[]) {
     const files = Array.from(list)
     const valid = files.filter((file) => bookFileSupported(file) && file.size <= maxBook)
@@ -274,6 +309,7 @@ export function Books({ space, login }: { space: string; login: () => void }) {
           const book = await insertBook(space, uid(), novel)
           existing = [book, ...existing]
           imported.push({ book, chapters: novel.chapters })
+          await new Promise((ok) => setTimeout(ok, 0))
         } catch (error) {
           const message = error instanceof Error ? error.message : '格式无法识别'
           failed.push(file.name + '（' + message + '）')
@@ -310,8 +346,18 @@ export function Books({ space, login }: { space: string; login: () => void }) {
     await importFiles([file])
   }
   async function remove(book: Book) {
-    if (book.pending && !confirm('这本书尚有未同步的进度或书签。继续移除将丢弃本机更改。是否继续？')) return
-    if (!confirm('从本机书架移除《' + book.title + '》和它的书签？原始文件和已上传的副本不受影响。')) return
+    if (book.pending && !confirm('这本书尚有未同步的进度或书签。继续移入回收站将丢弃本机更改。是否继续？')) return
+    if (!confirm('将《' + book.title + '》移入回收站？进度和书签会保留 30 天，原始文件不受影响。')) return
+    await trashBook(space, book.id)
+    await refresh()
+  }
+  async function restore(book: Book) {
+    await restoreBook(space, book.id)
+    await refresh()
+    say('已恢复《' + book.title + '》')
+  }
+  async function purge(book: Book) {
+    if (!confirm('永久删除《' + book.title + '》？此操作无法恢复，需要重新导入原文件。')) return
     await removeBook(space, book.id)
     await refresh()
   }
@@ -412,6 +458,7 @@ export function Books({ space, login }: { space: string; login: () => void }) {
         {(
           [
             ['本机书架', HardDrive],
+            ['回收站', Trash2],
             ['在线找书', Globe],
             ['私人书库', LibraryBig],
           ] as const
@@ -436,7 +483,14 @@ export function Books({ space, login }: { space: string; login: () => void }) {
           {issue || loading || notice}
         </p>
       )}
-      {tab !== '本机书架' ? (
+      {tab === '回收站' ? (
+        <LocalTrash
+          books={trashed}
+          busy={!!loading}
+          restore={(book) => void restore(book).catch(errorMsg)}
+          purge={(book) => void purge(book).catch(errorMsg)}
+        />
+      ) : tab !== '本机书架' ? (
         <CloudShelf
           key={tab}
           updateKey={updateKey}
@@ -849,13 +903,19 @@ function Reader({
     sync(true, last.current.marks, mark ? undefined : place.anchor)
   }
   const laidOut = useRef<typeof point | null>(null)
+  const layoutKey = useRef('')
   useLayoutEffect(() => {
     const paneEl = pane.current!
-    function reflow() {
+    let timer = 0
+    let primed = false
+    function apply() {
       if (!paneEl.clientHeight || !paneEl.clientWidth) return
       // A chapter opened while the view is hidden still needs its own target
       // when it gets a real viewport, not the previous chapter's position.
       const changed = point !== laidOut.current
+      const key = [point.index, size, line, face, paged, paneEl.clientWidth, paneEl.clientHeight].join(':')
+      if (!changed && key === layoutKey.current) return
+      layoutKey.current = key
       if (changed) {
         text.current = indexText(body.current!, chapter.title.length)
         laidOut.current = point
@@ -863,11 +923,21 @@ function Reader({
       } else reset()
       layout(changed ? point : last.current, changed ? point.hit : undefined)
     }
+    function reflow() {
+      if (!primed) {
+        primed = true
+        apply()
+        return
+      }
+      clearTimeout(timer)
+      timer = window.setTimeout(apply, 90)
+    }
     const stopWatching = watchReadingArea(reader.current!, paneEl, reflow)
     const fontsLoaded = () => reflow()
     document.fonts?.addEventListener('loadingdone', fontsLoaded)
     return () => {
       stopWatching()
+      clearTimeout(timer)
       document.fonts?.removeEventListener('loadingdone', fontsLoaded)
     }
   }, [size, line, face, paged, point])

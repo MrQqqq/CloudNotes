@@ -20,7 +20,7 @@ export function chapterMatches(chapters: Chapter[], term: string) {
   return titles.concat(body)
 }
 export const maxBook = 200 * 1024 * 1024
-import { decodeBook, parseTxt, splitHeadings, heading, isHeading, addChapter } from '../shared/textBook.mjs'
+import { decodeBook, parseTxt, parseTxtAsync, splitHeadings, heading, isHeading, addChapter } from '../shared/textBook.mjs'
 export { decodeBook, parseTxt }
 
 function xml(bytes: Uint8Array) {
@@ -236,7 +236,7 @@ export async function parseEpub(bytes: Uint8Array, name: string): Promise<Novel>
     bytesRead = 0
   for (const ref of nodes(opf, 'itemref')) {
     if (index >= 25000) throw Error('EPUB 目录过长，请分册导入')
-    if (++index % 20 === 0) await new Promise((ok) => setTimeout(ok, 0))
+    if (++index % 8 === 0) await new Promise((ok) => setTimeout(ok, 0))
     const file = entries.get(ref.getAttribute('idref') || '')
     if (!file || !zip[file]) continue
     bytesRead += zip[file].length
@@ -365,7 +365,7 @@ export async function readBook(file: File): Promise<Novel> {
     (suffix ? raw.slice(0, -suffix.ext.length) : raw.replace(/\.[^.]+$/, '')).trim().slice(0, 240) ||
     '未命名书籍'
   try {
-    if (kind === 'TXT') return parseTxt(bytes, name)
+    if (kind === 'TXT') return await parseTxtAsync(bytes, name)
     if (kind === 'EPUB') return await parseEpub(bytes, name)
     if (kind === 'PDF') return await (await import('./pdfBook.ts')).parsePdf(bytes, name)
     if (kind === 'MOBI' || kind === 'AZW' || kind === 'AZW3' || kind === 'PalmDOC')

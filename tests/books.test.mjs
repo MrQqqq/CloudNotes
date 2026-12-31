@@ -61,6 +61,27 @@ test('拒绝空文件、非书籍、超限文件和包含自定义实体的书�
   )
 })
 
+test('本机书架回收站可恢复进度和书签，永久删除后旧窗口不能写回', async () => {
+  await import('fake-indexeddb/auto')
+  const { insertBook, trashBook, restoreBook, removeBook, shelf, trashShelf, saveBook, loadChapters } =
+    await import('../src/bookShelf.ts')
+  const novel = parseTxt(strToU8('第一章 远山\n青山'), '旅行')
+  const book = await insertBook('guest', 'trash-1', novel)
+  await trashBook('guest', book.id)
+  assert.deepEqual(await shelf('guest'), [])
+  assert.equal((await trashShelf('guest'))[0].id, book.id)
+  assert.deepEqual(await loadChapters('guest', book.id), novel.chapters)
+  const restored = await restoreBook('guest', book.id)
+  assert.equal(restored.deleted, 0)
+  assert.equal((await shelf('guest'))[0].id, book.id)
+  await trashBook('guest', book.id)
+  await saveBook('guest', { ...book, stamp: book.stamp + 10, progress: 40 })
+  assert.deepEqual(await shelf('guest'), [])
+  await removeBook('guest', book.id)
+  assert.deepEqual(await trashShelf('guest'), [])
+  assert.equal(await loadChapters('guest', book.id), undefined)
+})
+
 test('书架按空间隔离，进度和书签可恢复，删除后旧阅读窗口不能重新写回', async () => {
   await import('fake-indexeddb/auto')
   const { insertBook, removeBook, shelf, saveBook, loadChapters } = await import('../src/bookShelf.ts')

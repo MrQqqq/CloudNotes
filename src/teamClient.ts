@@ -25,6 +25,9 @@ export type TeamDoc = {
   pending: number
   archived: number
   people: number
+  handoffTo?: string | null
+  handoffEmail?: string | null
+  handoffExpires?: number | null
 }
 export type Discussion = {
   id: string
@@ -104,6 +107,7 @@ type Live = {
   active: { uid: string; device: string }[]
   tasks: Work[]
   comments: Discussion[]
+  handoff?: { to: string; email: string; expires: number } | null
 }
 type Reply = Live & { updates: Update[]; doc?: Content & { assets: Item['assets'] } }
 const tab = sessionStorage.getItem('cn-active-tab') || uid()
@@ -133,6 +137,7 @@ export function useRoom(room: string, account: string) {
     active: [],
     tasks: [],
     comments: [],
+    handoff: null,
   })
   const [error, setError] = useState(''),
     [blocked, block] = useState(false),
@@ -270,6 +275,7 @@ export function useRoom(room: string, account: string) {
           active: data.active,
           tasks: data.tasks ?? prev.tasks,
           comments: data.comments ?? prev.comments,
+          handoff: data.handoff === undefined ? prev.handoff : data.handoff,
         }))
         setError('')
       } catch (e) {

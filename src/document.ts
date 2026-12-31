@@ -1,7 +1,7 @@
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
-import { readFont, readLayout, fontStyle, layoutStyle } from './typesetting.ts'
-import { inkColor } from './writing.ts'
+import { readFont, readLayout, fontStyle, layoutStyle } from './layoutTokens.ts'
+import { inkColor } from './ink.ts'
 import { highlightCode, highlightLanguage } from './codeHighlight.ts'
 
 export type DocumentSource = { title: string; body: string; assets: Record<string, string> }

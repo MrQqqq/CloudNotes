@@ -385,6 +385,7 @@ export function Settings({
     [email, E] = useState(''),
     [guest, G] = useState(0)
   const [preview, setPreview] = useState<{ items: BackupItem[]; preview: BackupPreview } | null>(null)
+  const [ownedRooms, setOwnedRooms] = useState<{ title: string; people: number }[]>([])
   const root = '账户与设置'
   const go = (name: string) => {
     set(name)
@@ -396,10 +397,15 @@ export function Settings({
   }
   const load = () => {
     if (s.account)
-      Promise.all([api<Device[]>('devices'), api<Share[]>('shares')])
-        .then(([dev, sh]) => {
+      Promise.all([
+        api<Device[]>('devices'),
+        api<Share[]>('shares'),
+        api<{ rooms: { title: string; role: string; people: number }[] }>('team'),
+      ])
+        .then(([dev, sh, team]) => {
           D(dev)
           S(sh)
+          setOwnedRooms(team.rooms.filter((room) => room.role === 'owner'))
         })
         .catch((e) => msg(e.message))
     localEntries('guest').then((list) => G(list.length))
@@ -416,7 +422,12 @@ export function Settings({
     if (
       !confirm(
         (pending().length ? '还有 ' + pending().length + ' 条未同步修改会一起失去。' : '') +
-          '永久删除此账号、私人书库、全部同步文档和外链？此操作无法恢复。',
+          '永久删除此账号、私人书库、全部同步文档和外链？此操作无法恢复。' +
+          (ownedRooms.length
+            ? ' 你创建的 ' +
+              ownedRooms.length +
+              ' 篇协作文档会交给其他成员继续保留；没有其他成员的文档会一起删除。'
+            : ''),
       )
     )
       return
@@ -673,6 +684,19 @@ export function Settings({
             <p className="warning">
               {pending().length ? '还有 ' + pending().length + ' 条未同步修改。' : ''}
               注销后将永久删除所有同步资料。请先导出备份。
+              {ownedRooms.length > 0 && (
+                <>
+                  {' '}
+                  你创建的协作文档会先移交给其他已加入成员，任务、评论和历史会保留。
+                  <ul>
+                    {ownedRooms.map((room) => (
+                      <li key={room.title + room.people}>
+                        {room.title} · {room.people} 人
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
             </p>
           )}
           <PasswordInput
