@@ -60,12 +60,13 @@ static NSString *const Home = @"cloudnotes://localhost/index.html";
         @"js" : @"text/javascript; charset=utf-8",
         @"css" : @"text/css; charset=utf-8",
         @"svg" : @"image/svg+xml",
-        @"png" : @"image/png"
+        @"png" : @"image/png",
+        @"woff2" : @"font/woff2"
     };
     NSData *data = nil;
     if ([url.host isEqual:@"localhost"] &&
         matches(path,
-                @"\\A/(?:index\\.html|[A-Za-z0-9_-]+\\.(?:png|svg)|assets/[A-Za-z0-9_-]+\\.(?:js|css))\\z")) {
+                @"\\A/(?:index\\.html|[A-Za-z0-9_-]+\\.(?:png|svg)|assets/[A-Za-z0-9_-]+\\.(?:js|css)|fonts/[A-Za-z0-9._-]+\\.woff2)\\z")) {
         NSURL *root = [[[NSBundle mainBundle] resourceURL] URLByAppendingPathComponent:@"Web" isDirectory:YES];
         data = [NSData dataWithContentsOfURL:[root URLByAppendingPathComponent:[path substringFromIndex:1]]];
     }

@@ -1,6 +1,8 @@
 import { zipSync, strToU8 } from 'fflate'
-import { type Item, schema, visibleTitle, current, put, uid, iso, notify } from './data'
-import { native, saveToPhone } from './native'
+import { type Item, visibleTitle, current, put, uid, iso, notify } from './data.ts'
+import { native, saveToPhone } from './native.ts'
+import { inspectBackup, type BackupItem } from './importDoc.ts'
+export { inspectBackup, readImportedDoc, type BackupPreview } from './importDoc.ts'
 export function download(name: string, data: BlobPart, type = 'application/octet-stream') {
   if (native) {
     void saveToPhone(name, data, type).catch((e) => notify(e.message))
@@ -33,13 +35,8 @@ export function backup() {
     'application/json',
   )
 }
-export async function restore(file: File) {
-  const data = JSON.parse(await file.text())
-  if (!['xuye', 'cloudnotes'].includes(data.app) || data.version !== 1 || !Array.isArray(data.items))
-    throw Error('请选择 CloudNotes 导出的备份文件')
-  const list: Item[] = data.items.map((x: unknown) => schema.parse(x))
+export async function restoreItems(list: BackupItem[]) {
   const ids = new Map(list.map((x) => [x.id, uid()]))
-  if (!confirm('将新增 ' + list.length + ' 条记录，已有内容保留。不会恢复外链或开启旧提醒。')) return 0
   for (const x of list)
     await put({
       ...x,
@@ -48,6 +45,24 @@ export async function restore(file: File) {
       tasks: x.tasks.map((t) => ({ ...t, id: uid(), at: 0 })),
     })
   return list.length
+}
+export async function restore(file: File) {
+  const { items, preview } = await inspectBackup(file)
+  if (
+    !confirm(
+      '将新增 ' +
+        preview.count +
+        ' 条记录（文档 ' +
+        preview.docs +
+        '、备忘 ' +
+        preview.memos +
+        '、图片 ' +
+        preview.images +
+        '）。已有内容保留。不会恢复外链或开启旧提醒。',
+    )
+  )
+    return 0
+  return restoreItems(items)
 }
 export function chooseFile(accept: string): Promise<File> {
   return new Promise((ok, reject) => {

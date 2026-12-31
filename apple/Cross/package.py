@@ -37,7 +37,7 @@ def source_files():
     yield from files(ROOT, [
         "package.json", "package-lock.json", "tsconfig.json", "vite.config.ts", "index.html", "service-worker.js",
         "src/*.ts", "src/*.tsx", "src/*.css", "shared/*.mjs", "public/*.svg", "public/*.png",
-        "public/*.webmanifest", "server/*.mjs", "scripts/apple.mjs", "scripts/pdfFonts.mjs", "scripts/shell.mjs", "scripts/icons.mjs",
+        "public/*.webmanifest", "public/fonts/*", "server/*.mjs", "scripts/apple.mjs", "scripts/pdfFonts.mjs", "scripts/shell.mjs", "scripts/icons.mjs",
         "tests/fixture.mjs", "tests/apple.test.mjs", "tests/calendar.test.mjs",
     ])
     yield from files(APPLE, [
@@ -45,7 +45,7 @@ def source_files():
         "CloudNotes.xcodeproj/project.pbxproj", "CloudNotes.xcodeproj/xcshareddata/xcschemes/*.xcscheme",
         "Sources/*.m", "Sources/*.h", "Resources/*-Info.plist", "Generated/Icons/*.icns", "Generated/Icons/*.png",
         "Generated/Web/*.png", "Generated/Web/*.svg", "Generated/Web/index.html",
-        "Generated/Web/assets/*", "Cross/Apple64.h", "Cross/*.py",
+        "Generated/Web/assets/*", "Generated/Web/fonts/*", "Cross/Apple64.h", "Cross/*.py",
     ])
 
 def pack(path, name):

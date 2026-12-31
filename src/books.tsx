@@ -39,6 +39,7 @@ import { uid, current, blank, put, NetworkError } from './data'
 import { platform, readNativeBooks, scanNativeFolder } from './native'
 import { Modal, errorMsg } from './ui'
 import { useTurnSettings, TurnSettings } from './TurnSettings'
+import { readingFaceCss, readingFaceIds, readingFaces, readReadingFace, type ReadingFace } from './readerFonts'
 import { usePageTurn } from './usePageTurn'
 import {
   indexText,
@@ -672,6 +673,7 @@ function Reader({
   const [keyboardTools, setKeyboardTools] = useState(false)
   const [size, font] = useState(Number(localStorage.getItem('cn-font-reader')) || 18)
   const [line, spacing] = useState(Number(localStorage.getItem('cn-line-reader')) || 1.95)
+  const [face, setFace] = useState<ReadingFace>(readReadingFace(localStorage.getItem('cn-face-reader')))
   const [theme, paper] = useState<Theme>(
     (localStorage.getItem('cn-paper') as Theme) ||
       (document.documentElement.dataset.theme === 'dark' ? 'night' : 'paper'),
@@ -859,7 +861,7 @@ function Reader({
       stopWatching()
       document.fonts?.removeEventListener('loadingdone', fontsLoaded)
     }
-  }, [size, line, paged, point])
+  }, [size, line, face, paged, point])
   function jump(index: number, ratio = 0, hit?: string, anchor?: number) {
     if (index < 0 || index >= chapters.length) return
     if (panel) reset()
@@ -1023,7 +1025,13 @@ function Reader({
                   sync()
                 }
           }
-          style={{ '--reading-size': size + 'px', '--reading-line': line } as CSSProperties}
+          style={
+            {
+              '--reading-size': size + 'px',
+              '--reading-line': line,
+              '--reading-face': readingFaceCss(face),
+            } as CSSProperties
+          }
         >
           <div className="reader-leaf">
             <div className="reader-window">
@@ -1189,10 +1197,26 @@ function Reader({
                 className={'reading-sample paper-' + theme}
                 role="group"
                 aria-label="排版预览"
-                style={{ fontSize: size, lineHeight: line }}
+                style={{ fontSize: size, lineHeight: line, ['--reading-face' as string]: readingFaceCss(face) }}
               >
                 <span>{chapter.text.trim().slice(0, 120)}</span>
               </div>
+              <div role="group" aria-label="阅读字体" className="face-options">
+                {readingFaceIds.map((id) => (
+                  <button
+                    key={id}
+                    aria-pressed={face === id}
+                    style={{ fontFamily: readingFaces[id].css }}
+                    onClick={() => {
+                      setFace(id)
+                      localStorage.setItem('cn-face-reader', id)
+                    }}
+                  >
+                    {readingFaces[id].label}
+                  </button>
+                ))}
+              </div>
+              <small>楷体使用应用内的霞鹜文楷。缺少所选字体时会使用替代字体。</small>
               <label>
                 字号 · {size}
                 <input

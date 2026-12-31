@@ -60,9 +60,9 @@ import {
 } from './data'
 import { type EditTask, type ViewDoc, Modal, Empty, SyncStatus, DocRow, Toast, errorMsg } from './ui'
 import { backup, chooseFile, imageFile, addPicture } from './files'
+import { readImportedDoc } from './importDoc'
 import { Auth, Settings as Account, Merge } from './account'
 import { Writer, DeleteDialog, Organize } from './editor'
-import { openBody } from './writing'
 import { Planner, Reminders, TaskDialog, type TaskEditor, pairs } from './plans'
 import { QuickAlarm } from './DateControls'
 import { taskInView, teamTaskInView, reminderTime } from './calendar'
@@ -523,10 +523,9 @@ function Workspace() {
   }
   async function importMd() {
     try {
-      const f = await chooseFile('.md,.markdown,.txt')
-      if (f.size > 950000) throw Error('单次导入限制为 950 KB 纯文本')
-      const text = await f.text()
-      newDoc({ title: f.name.replace(/\.(md|markdown|txt)$/i, ''), body: openBody(text), mode: 'rich' })
+      const f = await chooseFile('.md,.markdown,.txt,.zip')
+      const imported = await readImportedDoc(f)
+      newDoc({ title: imported.title, body: imported.body, assets: imported.assets, mode: 'rich' })
     } catch (e) {
       errorMsg(e)
     }
@@ -859,7 +858,7 @@ function Workspace() {
                 </span>
               </div>
               <div className="row tight">
-                <SyncStatus login={login} />
+                <SyncStatus login={login} open={open} />
                 <span className="divider desktop" />
                 <button
                   className="icon desktop"
@@ -1152,7 +1151,7 @@ function Workspace() {
           </button>
           <button className="list-action" onClick={importMd}>
             <Upload />
-            导入 Markdown 或文本并转换
+            导入 Markdown、文本或带图片的 ZIP
           </button>
         </Modal>
       )}

@@ -30,9 +30,11 @@ import {
   decline,
   type Share,
   flush,
+  pending,
 } from './data'
 import { Modal, Submit, Empty } from './ui'
-import { backup, chooseFile, restore } from './files'
+import { backup, chooseFile, inspectBackup, restoreItems, type BackupPreview } from './files'
+import type { BackupItem } from './importDoc'
 import { ShareLink } from './share'
 import QRCode from 'qrcode'
 import { native, platform, serviceOrigin, serviceHost, selectServer } from './native'
@@ -73,6 +75,8 @@ function ServerForm() {
       label="连接并重新打开"
       action={async () => {
         if (s.saving || s.storageError) throw Error('请先保存本机修改')
+        if (pending().length && !confirm('还有 ' + pending().length + ' 条未同步修改。更换服务前请先导出备份。继续？'))
+          return
         if (
           /^http:\/\//i.test(url.trim()) &&
           !confirm('此局域网使用明文传输，密码和内容可能被看到。确认使用可信 Wi-Fi 上的测试账号？')
@@ -380,6 +384,7 @@ export function Settings({
     [code, C] = useState(''),
     [email, E] = useState(''),
     [guest, G] = useState(0)
+  const [preview, setPreview] = useState<{ items: BackupItem[]; preview: BackupPreview } | null>(null)
   const root = '账户与设置'
   const go = (name: string) => {
     set(name)
@@ -387,6 +392,7 @@ export function Settings({
     P('')
     N('')
     C('')
+    if (name === root) setPreview(null)
   }
   const load = () => {
     if (s.account)
@@ -407,7 +413,13 @@ export function Settings({
     </button>
   )
   const askErase = async () => {
-    if (!confirm('永久删除此账号、私人书库、全部同步文档和外链？此操作无法恢复。')) return
+    if (
+      !confirm(
+        (pending().length ? '还有 ' + pending().length + ' 条未同步修改会一起失去。' : '') +
+          '永久删除此账号、私人书库、全部同步文档和外链？此操作无法恢复。',
+      )
+    )
+      return
     await signOut(password)
     close()
   }
@@ -469,11 +481,8 @@ export function Settings({
           <small>个人备份不含协作空间、私人书库和本机电子书。</small>
           {btn('从备份导入', <Upload />, async () => {
             try {
-              const n = await restore(await chooseFile('.json'))
-              if (n) {
-                close()
-                notify('已导入 ' + n + ' 条记录')
-              }
+              setPreview(await inspectBackup(await chooseFile('.json')))
+              go('导入预检')
             } catch (e) {
               msg((e as Error).message)
             }
@@ -488,7 +497,12 @@ export function Settings({
               <h3 className="settings-label">账号操作</h3>
               {btn('退出登录', <LogOut />, async () => {
                 try {
-                  if (confirm('退出后清除此设备上的已同步副本，云端保留。')) {
+                  if (
+                    confirm(
+                      (pending().length ? '还有 ' + pending().length + ' 条未同步修改。退出后这些本机更改会被清除。' : '') +
+                        '退出后清除此设备上的已同步副本，云端保留。',
+                    )
+                  ) {
                     await signOut()
                     close()
                   }
@@ -505,6 +519,38 @@ export function Settings({
           )}
           <p className="hint">CloudNotes 2.5.0 · 当前空间 {Object.keys(s.entries).length} 条记录</p>
         </>
+      )}
+      {tab === '导入预检' && preview && (
+        <div className="stack">
+          <p>
+            将新增 {preview.preview.count} 条记录，其中文档 {preview.preview.docs}、备忘 {preview.preview.memos}、文件夹{' '}
+            {preview.preview.folders}、计划 {preview.preview.tasks}、图片 {preview.preview.images}。
+          </p>
+          <p className="hint">已有内容保留。不会恢复外链或开启旧提醒。重复导入会再生成副本。</p>
+          {preview.preview.titles.length ? (
+            <ul>
+              {preview.preview.titles.map((title) => (
+                <li key={title}>{title}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="hint">这份备份没有文档或备忘标题。</p>
+          )}
+          <button
+            className="primary"
+            onClick={async () => {
+              try {
+                const n = await restoreItems(preview.items)
+                close()
+                notify('已导入 ' + n + ' 条记录')
+              } catch (e) {
+                msg((e as Error).message)
+              }
+            }}
+          >
+            确认导入
+          </button>
+        </div>
       )}
       {tab === '同步服务地址' && <ServerForm />}
       {tab === '连接手机' && <ConnectPhone />}
@@ -623,7 +669,12 @@ export function Settings({
             location.reload()
           }}
         >
-          {tab === '注销账号' && <p className="warning">注销后将永久删除所有同步资料。请先导出备份。</p>}
+          {tab === '注销账号' && (
+            <p className="warning">
+              {pending().length ? '还有 ' + pending().length + ' 条未同步修改。' : ''}
+              注销后将永久删除所有同步资料。请先导出备份。
+            </p>
+          )}
           <PasswordInput
             label="当前密码"
             required

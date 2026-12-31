@@ -38,7 +38,7 @@ Windows 免安装包把 Node.js、服务和前端带到用户电脑，在浏览�
 | 协作首页和编辑器 | `src/teamHub.tsx`、`src/teamRoom.tsx` | `src/teamPanels.tsx`、`src/collaboration.css` |
 | 团队协议和草稿 | `src/teamClient.ts`、`src/teamSync.ts` | `shared/changes.mjs`、`server/team.mjs` |
 | 书籍解析与书架 | `src/bookFormat.ts`、`src/bookShelf.ts` | `src/books.tsx`、`src/books.css`、解析限制及迁移 |
-| 分页与翻页偏好 | `src/pageTurn.ts`、`src/usePageTurn.ts`、`src/TurnSettings.tsx` | 字号、旋转、键盘、选区、系统减少动态效果 |
+| 分页与翻页偏好 | `src/pageTurn.ts`、`src/usePageTurn.ts`、`src/TurnSettings.tsx`、`src/readerFonts.ts` | 字体、字号、旋转、键盘、选区、系统减少动态效果 |
 | 数据库和服务生命周期 | `server/db.mjs`、`server/index.mjs` | `server/team.mjs`、清理周期、备份恢复 |
 | 手机原生桥 | `android/src/app/cloudnotes/personal/` | `MainActivity.java`、`SyncTransport.java`、`src/native.ts` |
 | 离线壳与发布 | `service-worker.js`、`scripts/shell.mjs` | `vite.config.ts`、`scripts/android.ps1`、`scripts/package.mjs` |
@@ -79,7 +79,7 @@ Windows 免安装包把 Node.js、服务和前端带到用户电脑，在浏览�
 ## 5. 个人同步一次写入的过程
 
 1. `put` 更新内存状态，尝试保存上一版，生成本次操作号 `op`。访客的操作号为空，条目只写 IndexedDB。账号写入后约 850 毫秒触发同步，连续输入会重新计时。
-2. `sync` 复用当前同步任务，另有约 4.5 秒的定时检查。网络恢复、页面可见性变化、点击同步状态也会触发检查。调度间隔不代表承诺时延。
+2. `sync` 复用当前同步任务，另有约 4.5 秒的定时检查。网络恢复、页面可见性变化也会触发检查。点击同步状态打开详情面板，列出待上传文档、首页草稿、冲突副本和协作草稿，并可立即同步或导出备份。调度间隔不代表承诺时延。
 3. 上传前将 `{op,base,item}` 作为 `sending` 持久化。上传期间继续输入会产生更新的本地 `op`，已发出的请求保持不变。服务收到而响应中断时，重发旧操作可以取回原确认。
 4. 服务在事务中先查 `receipts(uid,op)`，重复操作返回原修订号。再比较当前 `seq` 与请求的 `base`。一致时把快照写入 `history`、更新 `entries`、记录回执、重建待提醒项。删除时同步撤回发布。
 5. 确认回来时，如果本机还有更新的操作，先接收服务器修订号，继续上传未确认的内容。被 400 或 413 拒绝的请求会释放旧发送快照，允许修改后再次提交。

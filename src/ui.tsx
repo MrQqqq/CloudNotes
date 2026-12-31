@@ -34,7 +34,11 @@ import {
   shift,
   sync,
   useWorkspace,
+  localDB,
 } from './data'
+import { backup } from './files'
+import { roomDrafts } from './teamClient'
+import { serviceHost } from './native'
 export type EditTask = (item: Item, t: Task, fresh?: boolean, proposedBody?: string) => void
 export type ViewDoc = (id: string, task?: string) => void
 export const errorMsg = (e: unknown) => notify(e instanceof Error ? e.message : '操作未完成')
@@ -194,9 +198,12 @@ export function Toast() {
     </div>
   ) : null
 }
-export function SyncStatus({ login }: { login: () => void }) {
+export function SyncStatus({ login, open }: { login: () => void; open?: (id: string) => void }) {
   const s = useWorkspace()
   const count = pending().length
+  const [panel, show] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [teamDrafts, setTeamDrafts] = useState<{ key: string; title: string; body: string }[]>([])
   const [Icon, label] = s.storageError
     ? [CloudAlert, '保存失败']
     : s.saving
@@ -214,23 +221,167 @@ export function SyncStatus({ login }: { login: () => void }) {
                 : s.last
                   ? [CloudCheck, '已同步']
                   : [LoaderCircle, '正在同步']
+  useEffect(() => {
+    if (!panel) return
+    let live = true
+    void localDB
+      .then((db) => db.get('meta', s.space + ':capture'))
+      .then((v) => {
+        if (live) setDraft(typeof v?.text === 'string' ? v.text.trim() : '')
+      })
+      .catch(() => {
+        if (live) setDraft('')
+      })
+    if (s.account)
+      void roomDrafts(s.account.id)
+        .then((rows) => {
+          if (live)
+            setTeamDrafts(
+              rows.map((row) => ({
+                key: row.key,
+                title: row.draft?.title || '未命名协作草稿',
+                body: row.draft?.body || '',
+              })),
+            )
+        })
+        .catch(() => {
+          if (live) setTeamDrafts([])
+        })
+    else setTeamDrafts([])
+    return () => {
+      live = false
+    }
+  }, [panel, s.space, s.account])
+  const waiting = pending()
+  const copies = Object.values(s.entries).filter((e) => visibleTitle(e.item).startsWith('[冲突副本]'))
   return (
-    <button
-      aria-label={label}
-      className={'sync ' + (s.storageError || s.expired || s.offline || s.error ? 'warning' : '')}
-      title={s.error || (!s.account ? '本机保存，登录后可跨端同步' : s.last ? '最近同步 ' + when(s.last) : label)}
-      onClick={async () => {
-        if (!s.account || s.expired) return login()
-        await sync()
-        notify(
-          current().error ||
-            (current().offline ? '等待联网后同步' : current().last ? '最近同步 ' + when(current().last) : '正在同步'),
-        )
-      }}
-    >
-      <Icon className={Icon === LoaderCircle ? 'spin' : ''} />
-      <span>{label}</span>
-    </button>
+    <>
+      <button
+        aria-label={label + '，打开同步详情'}
+        className={'sync ' + (s.storageError || s.expired || s.offline || s.error ? 'warning' : '')}
+        title={s.error || (!s.account ? '本机保存，登录后可跨端同步' : s.last ? '最近同步 ' + when(s.last) : label)}
+        onClick={() => show(true)}
+      >
+        <Icon className={Icon === LoaderCircle ? 'spin' : ''} />
+        <span>{label}</span>
+      </button>
+      {panel && (
+        <Modal title="同步详情" onClose={() => show(false)}>
+          <div className="stack">
+            <p>
+              {s.account
+                ? (serviceHost || '当前服务') + ' · ' + s.account.email
+                : '当前是本机空间，登录后可跨端同步。'}
+            </p>
+            <p className="hint">
+              {s.last ? '最近同步 ' + when(s.last) : '还没有成功同步记录。'}
+              {s.error ? ' ' + s.error : ''}
+              {s.offline ? ' 当前等待联网。' : ''}
+              {s.storageError ? ' 本机写入失败，请先复制仍看得到的文字。' : ''}
+            </p>
+            {waiting.length ? (
+              <div className="stack">
+                <b>未上传文档</b>
+                {waiting.map((entry) => (
+                  <button
+                    key={entry.item.id}
+                    className="list-action"
+                    onClick={() => {
+                      show(false)
+                      open?.(entry.item.id)
+                    }}
+                  >
+                    <span className="grow">{visibleTitle(entry.item)}</span>
+                    <ChevronRight />
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <p className="hint">没有待上传的个人修改。</p>
+            )}
+            {draft ? (
+              <div className="stack">
+                <b>首页未提交速记</b>
+                <p>{draft.slice(0, 180)}</p>
+                <button
+                  className="soft"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(draft).then(
+                      () => notify('已复制首页草稿'),
+                      () => notify('无法复制，请手动选择文字'),
+                    )
+                  }}
+                >
+                  复制草稿
+                </button>
+              </div>
+            ) : null}
+            {copies.length ? (
+              <div className="stack">
+                <b>冲突副本</b>
+                {copies.map((entry) => (
+                  <button
+                    key={entry.item.id}
+                    className="list-action"
+                    onClick={() => {
+                      show(false)
+                      open?.(entry.item.id)
+                    }}
+                  >
+                    <span className="grow">{visibleTitle(entry.item)}</span>
+                    <ChevronRight />
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {teamDrafts.length ? (
+              <div className="stack">
+                <b>协作草稿</b>
+                {teamDrafts.map((row) => (
+                  <div className="row" key={row.key}>
+                    <span className="grow">{row.title}</span>
+                    <button
+                      className="text-btn"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(row.title + '\n\n' + row.body).then(
+                          () => notify('已复制协作草稿'),
+                          () => notify('无法复制，请到协作空间导出'),
+                        )
+                      }}
+                    >
+                      复制
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : null}
+            <button
+              className="primary"
+              onClick={async () => {
+                if (!s.account || s.expired) {
+                  show(false)
+                  return login()
+                }
+                await sync()
+                notify(
+                  current().error ||
+                    (current().offline
+                      ? '等待联网后同步'
+                      : current().last
+                        ? '最近同步 ' + when(current().last)
+                        : '正在同步'),
+                )
+              }}
+            >
+              {s.account && !s.expired ? '立即同步' : '登录后同步'}
+            </button>
+            <button className="soft" onClick={() => backup()}>
+              导出个人备份
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
   )
 }
 export const Preview = memo(function Preview({ body, assets }: { body: string; assets: Item['assets'] }) {

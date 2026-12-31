@@ -499,10 +499,9 @@ dialog.reader[open] {
   margin-bottom: 0;
 }
 .reader-scroll article {
-  font:
-    var(--reading-size)/var(--reading-line) XYSerif,
-    'Noto Serif SC',
-    serif;
+  font-family: var(--reading-face, XYSerif, 'Noto Serif SC', serif);
+  font-size: var(--reading-size);
+  line-height: var(--reading-line);
   overflow-wrap: anywhere;
   user-select: text;
 }
@@ -528,10 +527,24 @@ dialog.reader[open] {
   left: 50%;
   translate: -50%;
 }
+.face-options,
 .paper-options {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
+}
+.face-options button {
+  min-height: 44px;
+  padding: 8px 4px;
+  color: var(--letters);
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 14px;
+}
+.face-options [aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 .paper-options button {
   padding: 14px 0;

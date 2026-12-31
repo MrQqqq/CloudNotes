@@ -85,6 +85,8 @@ test('Android 选书允许任意文件，并由应用复制 content URI 后再�
   assert.match(android, /ACTION_OPEN_DOCUMENT_TREE/)
   assert.match(android, /picked\/\[0-9\]/)
   assert.match(android, /connect-src 'self'/)
+  assert.match(android, /font-src 'self'/)
+  assert.match(android, /woff2/)
   assert.match(android, /BOOKMOBI/)
   const books = readFileSync('src/books.tsx', 'utf8')
   assert.match(books, /Array\.from\(e\.target\.files \|\| \[\]\)/)

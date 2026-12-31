@@ -82,7 +82,7 @@ export function createApp({ catalogRequest, home = process.env.XY_DATA || resolv
       .set('X-Frame-Options', 'SAMEORIGIN')
     res.set(
       'Content-Security-Policy',
-      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; object-src 'none'; form-action 'self'",
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; frame-ancestors 'self'; base-uri 'none'; object-src 'none'; form-action 'self'",
     )
     if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store')
     if (req.path.startsWith('/s/')) res.set('X-Robots-Tag', 'noindex, nofollow')

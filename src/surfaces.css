@@ -1056,7 +1056,7 @@ dialog:not(.reader)::backdrop {
 .reading-sample {
   background: var(--sheet);
   color: var(--letters);
-  font-family: XYSerif, 'Noto Serif SC', serif;
+  font-family: var(--reading-face, XYSerif, 'Noto Serif SC', serif);
   letter-spacing: 0.025em;
   border: 1px solid var(--line);
   border-radius: 12px;

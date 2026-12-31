@@ -157,7 +157,7 @@ public final class MainActivity extends Activity {
                 headers.put("Cache-Control", "no-store");
                 headers.put("X-Content-Type-Options", "nosniff");
                 headers.put("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
-                      "img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; frame-src 'none'; base-uri 'none'; form-action 'none'");
+                      "img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; frame-src 'none'; base-uri 'none'; form-action 'none'");
                 if (path.matches("picked/[0-9]{1,4}")) {
                     File file = pickedFile(Integer.parseInt(path.substring(7)));
                     if (file != null) {
@@ -167,14 +167,15 @@ public final class MainActivity extends Activity {
                         } catch (IOException ignored) { }
                     }
                 }
-                if (path.matches("(?:assets/)?[A-Za-z0-9_-]+\\.(html|css|js|svg|png|webmanifest)") &&
+                if (path.matches("(?:assets/|fonts/)?[A-Za-z0-9._-]+\\.(html|css|js|svg|png|webmanifest|woff2)") &&
                     !path.equals("sw.js")) {
                     String mime = path.endsWith(".js") ? "application/javascript" :
                         path.endsWith(".css") ? "text/css" : path.endsWith(".html") ? "text/html" :
                         path.endsWith(".png") ? "image/png" : path.endsWith(".svg") ? "image/svg+xml" :
-                        "application/manifest+json";
+                        path.endsWith(".woff2") ? "font/woff2" : "application/manifest+json";
                     try {
-                        return new WebResourceResponse(mime, path.endsWith(".png") ? null : "UTF-8",200,
+                        boolean binary = path.endsWith(".png") || path.endsWith(".woff2");
+                        return new WebResourceResponse(mime, binary ? null : "UTF-8",200,
                             "OK",headers,getAssets().open("web/"+path));
                     } catch (IOException ignored) { }
                 }

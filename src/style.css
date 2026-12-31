@@ -1,6 +1,15 @@
 @font-face {
   font-family: XYSerif;
-  src: local('Noto Serif SC'), local('Songti SC'), local('STSong'), local('SimSun');
+  src: local('Noto Serif CJK SC'), local('Noto Serif SC'), local('Songti SC'), local('STSong'), local('SimSun');
+  font-display: swap;
+}
+@font-face {
+  font-family: CNKai;
+  src:
+    url('/fonts/lxgw-wenkai-regular.woff2') format('woff2'),
+    local('Kaiti SC'),
+    local('STKaiti'),
+    local('KaiTi');
   font-display: swap;
 }
 :root {
