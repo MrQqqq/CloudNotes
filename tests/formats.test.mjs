@@ -60,6 +60,9 @@ test('Android 文件提供方把 MOBI 标为通用二进制时仍会进入解析
   const book = await readBook(file)
   assert.equal(book.kind, 'MOBI')
   assert.equal(book.title, '海上的风')
+  const providerName = new File([data], '传输文件', { type: 'application/octet-stream' })
+  assert.equal(bookFileSupported(providerName), true)
+  assert.equal((await readBook(providerName)).kind, 'MOBI')
 })
 
 test('MOBI 书名作者、页面分隔、UTF-8 跨记录与尾部索引，兼容 PRC 和无后缀文件', async () => {
