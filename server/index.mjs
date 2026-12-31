@@ -1,5 +1,6 @@
 import { registerLibrary } from './library.mjs'
 import { preserveOwnedRooms, registerTeam } from './team.mjs'
+import { isExtensionOrigin, registerClip } from './clip.mjs'
 import { spawn } from 'node:child_process'
 import express from 'express'
 import { desktopConnection } from './lan.mjs'
@@ -86,6 +87,10 @@ export function createApp({ catalogRequest, home = process.env.XY_DATA || resolv
     )
     if (req.path.startsWith('/api/')) res.set('Cache-Control', 'no-store')
     if (req.path.startsWith('/s/')) res.set('X-Robots-Tag', 'noindex, nofollow')
+    if (req.method === 'OPTIONS' && isExtensionOrigin(req.get('origin')) && req.path.startsWith('/api/clip')) {
+      next()
+      return
+    }
     if (!['GET', 'HEAD'].includes(req.method)) {
       if (req.get('x-cloudnotes') !== '1' && req.get('x-xuye') !== '1') fail(403, '请从 CloudNotes 应用操作')
       const origin = req.get('origin')
@@ -93,7 +98,8 @@ export function createApp({ catalogRequest, home = process.env.XY_DATA || resolv
         origin &&
         origin !== env.PUBLIC_URL &&
         origin !== req.protocol + '://' + req.get('host') &&
-        !(env.DEV === '1' && /^http:\/\/(127\.0\.0\.1|localhost):5173$/.test(origin))
+        !(env.DEV === '1' && /^http:\/\/(127\.0\.0\.1|localhost):5173$/.test(origin)) &&
+        !(isExtensionOrigin(origin) && req.path.startsWith('/api/clip'))
       )
         fail(403, '请求地址与服务不匹配')
     }
@@ -210,6 +216,7 @@ export function createApp({ catalogRequest, home = process.env.XY_DATA || resolv
     if (!s) fail(404, '这份分享已失效或已被撤回')
     res.json({ ...s, body: JSON.parse(s.body) })
   })
+  registerClip(app, store, { extract, limit, findSession })
   app.use('/api', signed)
   registerTeam(app, store, { extract, limit })
   const cleanLibrary = registerLibrary(app,store,{extract,limit,request:catalogRequest})

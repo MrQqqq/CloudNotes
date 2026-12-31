@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "CloudNotes 网页剪藏",
+  "version": "1.0.0",
+  "description": "把当前网页的标题、链接、选中文字或正文摘录保存到 CloudNotes。",
+  "action": {
+    "default_title": "剪藏到 CloudNotes",
+    "default_popup": "popup.html"
+  },
+  "permissions": ["activeTab", "scripting", "storage"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "icons": {}
+}

@@ -23,6 +23,8 @@ export const taskSchema = z.object({
   lastDone: day.optional(),
   doneCount: z.number().int().nonnegative().optional(),
   anchor: key.optional(),
+  start: z.number().int().min(0).max(1439).optional(),
+  end: z.number().int().min(1).max(1440).optional(),
 })
 export const schema = z.object({
   id: key,

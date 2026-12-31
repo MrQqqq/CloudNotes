@@ -1,0 +1,255 @@
+.time-blocking,
+.habit-tracker,
+.weekly-review {
+  display: grid;
+  gap: 16px;
+  margin-top: 8px;
+}
+.time-blocking h2,
+.habit-tracker h2,
+.weekly-review h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 20px;
+}
+.time-block-head,
+.habit-form,
+.habit-card,
+.review-grid article,
+.review-lists section,
+.time-block-tray {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+}
+.time-block-head {
+  padding: 16px 18px;
+}
+.time-block-layout {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 14px;
+}
+.time-block-tray {
+  padding: 14px;
+  min-height: 280px;
+}
+.time-block-tray h3,
+.review-lists h3 {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+.time-block-chip {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin-bottom: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--soft);
+  color: var(--ink);
+}
+.time-block-grid {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 8px;
+  overflow: auto;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 10px;
+}
+.time-block-grid.week {
+  grid-template-columns: 52px repeat(7, minmax(92px, 1fr));
+}
+.time-block-hours {
+  display: grid;
+  grid-template-rows: 36px repeat(17, 48px);
+  color: var(--muted);
+  font-size: 12px;
+}
+.time-block-hours span {
+  height: 48px;
+}
+.time-block-hours-pad {
+  height: 36px !important;
+}
+.time-block-day-label {
+  height: 36px;
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 8px;
+  font-weight: 650;
+}
+.time-block-day.active .time-block-day-label {
+  color: var(--accent);
+}
+.time-block-slots {
+  position: relative;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent,
+      transparent 47px,
+      var(--line) 47px,
+      var(--line) 48px
+    );
+}
+.time-block-slot {
+  height: 48px;
+}
+.time-block-card {
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 1px;
+  padding: 4px 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 16%, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line));
+  overflow: hidden;
+  cursor: grab;
+}
+.time-block-card.done {
+  opacity: 0.62;
+}
+.time-block-card strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.time-block-card small {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.habit-days .chip {
+  min-width: 36px;
+  justify-content: center;
+  color: var(--ink);
+}
+.time-block-resize {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 10px;
+  cursor: ns-resize;
+  background: transparent;
+}
+.habit-form,
+.habit-card,
+.review-lists section {
+  padding: 16px;
+}
+.habit-form {
+  display: grid;
+  gap: 12px;
+}
+.habit-days,
+.habit-looks,
+.habit-colors,
+.habit-icons,
+.habit-week,
+.habit-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.habit-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+}
+.habit-swatch[aria-pressed='true'] {
+  border-color: var(--ink);
+}
+.habit-list {
+  display: grid;
+  gap: 12px;
+}
+.habit-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--habit, var(--accent)) 18%, var(--paper));
+  color: var(--habit, var(--accent));
+}
+.habit-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 999px;
+  background: var(--well);
+}
+.habit-check.on {
+  background: var(--soft);
+  color: var(--success);
+}
+.habit-dot {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  background: var(--well);
+  color: var(--muted);
+}
+.habit-dot.done {
+  background: var(--habit, var(--accent));
+  color: #fff;
+}
+.habit-dot.rest {
+  opacity: 0.45;
+}
+.review-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.review-grid article {
+  padding: 14px 16px;
+}
+.review-grid small {
+  color: var(--muted);
+}
+.review-grid strong {
+  display: block;
+  margin-top: 6px;
+  font-size: 26px;
+}
+.review-lists {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.review-lists ul {
+  margin: 0;
+  padding-left: 18px;
+}
+@media (max-width: 860px) {
+  .time-block-layout,
+  .review-grid,
+  .review-lists {
+    grid-template-columns: 1fr;
+  }
+  .time-block-grid.week {
+    grid-template-columns: 44px repeat(7, minmax(78px, 1fr));
+  }
+}

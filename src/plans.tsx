@@ -30,6 +30,8 @@ import {
   Users,
   CornerDownLeft,
   Grid2x2,
+  Sparkles,
+  NotebookPen,
 } from 'lucide-react'
 import {
   type Task,
@@ -62,7 +64,11 @@ import { filterByPriority, sortPlans } from './planPriority'
 
 import { PomodoroPanel } from './pomodoro'
 import { PlanCalendarBar } from './planCalendarBar'
+import { TimeBlocking } from './timeBlocking'
+import { HabitTracker } from './habitTracker'
+import { WeeklyReviewPanel } from './weeklyReview'
 import './planPlus.css'
+import './planFocus.css'
 export type TaskEditor = {
   item: Item
   t: Task
@@ -424,6 +430,9 @@ const planTabs = [
   ['未来 7 天', '未来 7 天', CalendarClock],
   ['未安排', '未安排', Inbox],
   ['四象限', '四象限', Grid2x2],
+  ['时间块', '时间块', CalendarClock],
+  ['习惯', '习惯', Sparkles],
+  ['周复盘', '周复盘', NotebookPen],
   ['我的分工', '我的分工', Users],
 ] as const
 
@@ -552,9 +561,17 @@ export function Planner({
         </>
       )}
       {!small && <PomodoroPanel tasks={all} />}
-      {!small && filter !== '我的分工' && <PriorityFilter value={priority} change={setPriority} />}
+      {!small && !['我的分工', '习惯', '周复盘', '时间块'].includes(filter) && (
+        <PriorityFilter value={priority} change={setPriority} />
+      )}
       {filter === '四象限' && !small ? (
         <QuadrantView list={quadrantList} edit={edit} open={open} toggle={togglePlan} />
+      ) : filter === '时间块' && !small ? (
+        <TimeBlocking items={items} date={date} changeDate={D} edit={edit} open={open} />
+      ) : filter === '习惯' && !small ? (
+        <HabitTracker />
+      ) : filter === '周复盘' && !small ? (
+        <WeeklyReviewPanel items={items} />
       ) : (
       <div className="agenda-grid">
         {(filter === '当天' || filter === '本周' || monthly) && (
