@@ -375,7 +375,7 @@ export function SyncStatus({ login, open }: { login: () => void; open?: (id: str
             >
               {s.account && !s.expired ? '立即同步' : '登录后同步'}
             </button>
-            <button className="soft" onClick={() => backup()}>
+            <button className="soft" onClick={() => void backup()}>
               导出个人备份
             </button>
           </div>

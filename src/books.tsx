@@ -30,12 +30,25 @@ import {
   Trash2,
   Upload,
   Plus,
-  BookMarked,
   Check,
   BookOpenText,
   FolderSearch,
   Files,
 } from 'lucide-react'
+import {
+  HighlightToolbar,
+  HighlightsDrawer,
+  ReadingStatsPanel,
+  ReaderStatsModal,
+  ReaderTools,
+  TtsBar,
+  followParagraph,
+  renderChapterText,
+  useBookHighlights,
+  useReadingClock,
+} from './ebookUi'
+import { dropBookHighlights } from './ebookHighlights'
+import { forgetBookStats } from './ebookStats'
 import {
   bookPickerAccept,
   bookFormatList,
@@ -46,7 +59,7 @@ import {
   type Novel,
   type Chapter,
 } from './bookFormat'
-import { uid, current, blank, put, NetworkError } from './data'
+import { uid, NetworkError } from './data'
 import { platform, readNativeBooks, restoreAppChrome, scanNativeFolder, setNativeChrome } from './native'
 import { Modal, errorMsg } from './ui'
 import { useTurnSettings, TurnSettings } from './TurnSettings'
@@ -359,6 +372,8 @@ export function Books({
   async function purge(book: Book) {
     if (!confirm('永久删除《' + book.title + '》？此操作无法恢复，需要重新导入原文件。')) return
     await removeBook(space, book.id)
+    await dropBookHighlights(space, book.id)
+    await forgetBookStats(space, book.id)
     await refresh()
   }
   const recent = books[0]
@@ -548,6 +563,7 @@ export function Books({
               <img className="reading-art" src="/reading.svg" alt="" />
             </div>
           )}
+          <ReadingStatsPanel space={space} books={books} />
           <div className="section-title">
             <h2>
               我的书架 <small>{books.length} 本</small>
@@ -738,25 +754,12 @@ function Reader({
     timer = useRef(0)
   const chapter = chapters[point.index]
   const sectionLabel = book.kind === 'PDF' ? chapter.title : `${point.index + 1} / ${chapters.length} 章`
+  const { highlights, reload: reloadHighlights } = useBookHighlights(space, book.id)
+  const [speaking, setSpeaking] = useState<number>()
+  useReadingClock(space, book.id, state.progress, true)
   const paragraphs = useMemo(
-    () =>
-      chapter.text.split('\n').map((p, i) => {
-        const pos = point.hit ? p.indexOf(point.hit) : -1
-        return (
-          <p key={i}>
-            {pos < 0 ? (
-              p
-            ) : (
-              <>
-                {p.slice(0, pos)}
-                <mark>{point.hit}</mark>
-                {p.slice(pos + point.hit!.length)}
-              </>
-            )}
-          </p>
-        )
-      }),
-    [chapter, point.hit],
+    () => renderChapterText(chapter.text, highlights, point.index, point.hit, speaking),
+    [chapter, highlights, point.hit, point.index, speaking],
   )
 
   const [quote, select] = useState('')
@@ -1007,11 +1010,13 @@ function Reader({
   useEffect(() => {
     function pick() {
       const selected = window.getSelection()
-      select(
+      const text =
         selected && pane.current?.contains(selected.anchorNode)
           ? selected.toString().trim().slice(0, 5000)
-          : '',
-      )
+          : ''
+      if (text) select(text)
+      else if (!(document.activeElement instanceof HTMLElement && document.activeElement.closest('.highlight-toolbar')))
+        select('')
     }
     document.addEventListener('selectionchange', pick)
     return () => document.removeEventListener('selectionchange', pick)
@@ -1082,6 +1087,7 @@ function Reader({
         >
           {mark ? <BookmarkCheck /> : <Bookmark />}
         </button>
+        <ReaderTools onHighlights={() => show('highlights')} onStats={() => show('stats')} />
         <button className="icon" aria-label="阅读设置" onClick={() => show('font')}>
           <Type />
         </button>
@@ -1154,34 +1160,35 @@ function Reader({
           {status}
         </span>
       )}
-      {quote && (
-        <button
-          className="primary clip-quote"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={async () => {
-            const selection = quote
-            if (current().space !== space) return
-            await put(
-              blank('memo', {
-                body:
-                  '> ' +
-                  selection.replaceAll('\n', '\n> ') +
-                  '\n\n——《' +
-                  book.title +
-                  '》 · ' +
-                  chapter.title,
-                tags: ['读书摘录'],
-              }),
-            )
-            window.getSelection()?.removeAllRanges()
-            select('')
-            message(current().storageError ? '本机保存失败，请先导出备份' : '摘录已存入收件箱')
-          }}
-        >
-          <BookMarked />
-          摘录到笔记
-        </button>
-      )}
+      <HighlightToolbar
+        space={space}
+        book={book}
+        chapterIndex={point.index}
+        chapterText={chapter.text}
+        article={body.current}
+        quote={quote}
+        onSaved={(text) => {
+          message(text)
+          void reloadHighlights()
+        }}
+        onClear={() => select('')}
+      />
+      <TtsBar
+        chapterText={chapter.text}
+        chapterIndex={point.index}
+        chapterCount={chapters.length}
+        onParagraph={(index) => {
+          setSpeaking(index)
+          const paragraph = body.current?.querySelector('[data-para="' + index + '"]')
+          if (paged && paragraph && body.current) {
+            const pages = pageRef.current.pages
+            showPage(columnOf(body.current, paragraph.getBoundingClientRect(), pages), pages)
+            sync(true)
+          } else followParagraph(body.current, index)
+        }}
+        onNextChapter={() => jump(point.index + 1)}
+        onNotice={message}
+      />
       {panel === 'index' && (
         <Modal title="目录与书签" onClose={() => show('')}>
           <div className="chapter-links">
@@ -1265,6 +1272,22 @@ function Reader({
           </div>
         </Modal>
       )}
+      {panel === 'highlights' && (
+        <HighlightsDrawer
+          space={space}
+          book={book}
+          chapters={chapters}
+          highlights={highlights}
+          onClose={() => show('')}
+          onJump={(index, start) => {
+            const item = highlights.find((entry) => entry.index === index && entry.start === start)
+            jump(index, 0, item?.text.slice(0, 40))
+          }}
+          onChanged={reloadHighlights}
+          onNotice={message}
+        />
+      )}
+      {panel === 'stats' && <ReaderStatsModal space={space} books={[state]} onClose={() => show('')} />}
       {panel === 'font' && (
         <Modal title="阅读设置" onClose={() => show('')} className="reading-preferences">
           <div className="stack reader-settings">

@@ -1,0 +1,216 @@
+.highlight-toolbar {
+  position: absolute;
+  left: 50%;
+  bottom: 78px;
+  translate: -50%;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: min(520px, calc(100% - 24px));
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shade);
+}
+.highlight-colors {
+  display: flex;
+  gap: 6px;
+}
+.hl-swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid #0002;
+  padding: 0;
+}
+.hl-yellow,
+.hl-swatch.hl-yellow,
+.hl-dot.hl-yellow {
+  background: #ffe08a;
+}
+.hl-green,
+.hl-swatch.hl-green,
+.hl-dot.hl-green {
+  background: #b7e4c7;
+}
+.hl-blue,
+.hl-swatch.hl-blue,
+.hl-dot.hl-blue {
+  background: #b9d7ff;
+}
+.hl-pink,
+.hl-swatch.hl-pink,
+.hl-dot.hl-pink {
+  background: #f8c4d8;
+}
+.reader-scroll mark.hl-yellow,
+.reader-scroll mark.hl-green,
+.reader-scroll mark.hl-blue,
+.reader-scroll mark.hl-pink {
+  color: inherit;
+  border-radius: 2px;
+}
+.reader-scroll mark.search-hit {
+  background: #ffdf83;
+  color: #443219;
+}
+.reader.paper-night .reader-scroll mark.hl-yellow {
+  background: #8a7330;
+}
+.reader.paper-night .reader-scroll mark.hl-green {
+  background: #2f6b4a;
+}
+.reader.paper-night .reader-scroll mark.hl-blue {
+  background: #2d4f86;
+}
+.reader.paper-night .reader-scroll mark.hl-pink {
+  background: #7a3d58;
+}
+.highlight-note-field {
+  width: 100%;
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+}
+.highlight-note-field textarea,
+.highlight-card textarea {
+  width: 100%;
+  resize: vertical;
+}
+.highlight-drawer-actions {
+  margin-bottom: 10px;
+}
+.highlight-card {
+  display: grid;
+  gap: 6px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.highlight-card .list-action small {
+  display: block;
+}
+.highlight-thought {
+  color: var(--accent);
+}
+.hl-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+.tts-fab,
+.tts-bar {
+  position: absolute;
+  z-index: 3;
+  left: 50%;
+  translate: -50%;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shade);
+}
+.tts-fab {
+  bottom: 52px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 999px;
+}
+.tts-bar {
+  bottom: 52px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  width: min(680px, calc(100% - 20px));
+  padding: 10px 12px;
+  border-radius: 16px;
+}
+.tts-bar .text-btn {
+  margin-left: auto;
+  white-space: nowrap;
+}
+.tts-bar label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.tts-bar select {
+  max-width: 140px;
+}
+.reader-scroll p.tts-current {
+  outline: 2px solid #d4a01788;
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+.reading-stats {
+  margin: 18px 0 8px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+.reading-stats header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.reading-stats h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.reading-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.reading-stats-grid small,
+.reading-week small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}
+.reading-stats-grid strong {
+  font-size: 18px;
+}
+.reading-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+  margin-top: 14px;
+  min-height: 78px;
+}
+.reading-week div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.reading-week i {
+  display: block;
+  width: 100%;
+  max-width: 28px;
+  border-radius: 6px 6px 2px 2px;
+  background: var(--accent);
+}
+.reading-stats.compact {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+@media (max-width: 600px) {
+  .reading-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .tts-bar select {
+    max-width: 110px;
+  }
+}

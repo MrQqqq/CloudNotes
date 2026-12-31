@@ -59,7 +59,7 @@ Windows 免安装包把 Node.js、服务和前端带到用户电脑，在浏览�
 
 `shared/bookKinds.mjs` 统一定义书架格式和文件后缀。`bookFormat.ts` 识别格式并处理 EPUB 与 TXT。缺少扩展名，或类型为空、`*/*`、`application/octet-stream` 时，先按文件头识别 MOBI、PalmDOC、PDF，以及 ZIP 内的 EPUB、DOCX、ODT、FB2。读取时以实际字节为准，不因系统把大小报成 0 而放弃。Android 选书器打开全部文件并尽量从下载目录开始；选中后由应用复制 `content://` 内容再交给页面。扫描文件夹走系统目录授权，按后缀和文件头收集书籍，因此 `.mobi` 不会被「文档」分类隐藏。下载目录本身不能整目录授权，扫描从文档目录开始。`kindle.ts` 解压 MOBI、重组 KF8 文本流，`bookMarkup.ts` 提取标记文档的标题和正文，`pdfBook.ts` 用本地 PDF.js 提取每页文字。`bookShelf.ts` 将轻量书架和章节内容分表保存，列表无需加载全文。阅读进度保存章节索引、比例和可选文本偏移。字号或视口变化时先按文字位置重定位，兼容旧比例。保存时检查更新时间，其他标签页删除的书不会因旧阅读窗口自动写回而重新出现。摘录经 `put` 生成全新的个人备忘，本机导入默认仅写入设备。用户选择入库后通过独立接口传输章节及阅读记录。
 
-`src/cloudShelf.tsx` 提供检索和私人书库界面。`src/libraryClient.ts` 使用 512 KiB 分段上传和下载，不把原始电子书应用到个人文档同步协议。`server/library.mjs` 将分段暂存于 `library_uploads`，提交时验证结构并按账号和章节摘要去重，写入 `library_books`。阅读位置更新使用独立的 `revision`。冲突不会自动覆盖另一端，删除服务器记录也不会远程清除已下载的副本。
+`src/cloudShelf.tsx` 提供检索和私人书库界面。`src/libraryClient.ts` 使用 512 KiB 分段上传和下载，不把原始电子书应用到个人文档同步协议。`src/ebookUpload.ts` 记录本机上传会话，中断后先查询 `status` 再补传缺失分段。`server/library.mjs` 将分段暂存于 `library_uploads`，提交时验证结构并按账号和章节摘要去重，写入 `library_books`。阅读位置更新使用独立的 `revision`。冲突不会自动覆盖另一端，删除服务器记录也不会远程清除已下载的副本。划线批注、阅读统计和听书分别由 `src/ebookHighlights.ts`、`src/ebookStats.ts`、`src/ebookTts.ts` 处理，共享类型放在 `shared/ebook.mjs`。
 
 `server/catalog.mjs` 从精选目录或经筛选的 Gutendex 结果中取编号，按固定地址请求公开 TXT，检查编号与起止标识。`shared/textBook.mjs` 统一处理编码和章节。Z-Library 仅提供浏览器外链，服务端不接收外站登录信息。
 
@@ -68,7 +68,8 @@ Windows 免安装包把 Node.js、服务和前端带到用户电脑，在浏览�
 | 位置 | 内容 | 生命周期 |
 | --- | --- | --- |
 | 网页 `xuye-v1` / APK `cloudnotes-android-v1` | `items` 当前条目与待确认请求，`localVersions` 本地版本，`meta` 账号指针、速记和协作草稿 | 以访客或账号为前缀。网页登录切换会通知其他同源标签页 |
-| `cloudnotes-reader` | `books` 元信息、进度、书签，`chapters` 章节数组 | 按空间和书籍 ID 分隔，与个人 JSON 无关 |
+| `cloudnotes-reader` | `books` 元信息、进度、书签和回收站标记，`chapters` 章节数组 | 数据库版本 2。按空间和书籍 ID 分隔 |
+| `cloudnotes-ebook` | `highlights` 划线批注，`stats` 阅读统计，`uploads` 续传会话 | 按空间分隔。个人 JSON 可导出划线、统计和书架目录 |
 | localStorage | 外观、阅读参数、排序等 | 本设备偏好 |
 | sessionStorage | `cn-active-tab` 标记协作标签页 | 用于区分不同编辑窗口与其草稿 |
 | Cache Storage | 带内容摘要的应用外壳 | 生产网页安装新缓存后更新，忽略 API 与下载 |
