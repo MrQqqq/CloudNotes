@@ -71,16 +71,25 @@ test('Android 文件提供方把 MOBI 标为通用二进制时仍会进入解析
   assert.equal(bookFileSupported(wildcard), true)
   assert.equal((await readBook(wildcard)).kind, 'MOBI')
   assert.equal(bookFileSupported(new File([data], 'photo.jpg', { type: '' })), false)
+  const reportedEmpty = new File([data], '大隋兴衰四十年（全4册）.mobi', { type: 'application/octet-stream' })
+  Object.defineProperty(reportedEmpty, 'size', { value: 0 })
+  assert.equal((await readBook(reportedEmpty)).kind, 'MOBI')
 })
 
-test('Android 选书允许任意文件，并由 WebView 读取 content URI', () => {
+test('Android 选书允许任意文件，并由应用复制 content URI 后再解析', () => {
   const android = readFileSync('android/src/app/cloudnotes/personal/MainActivity.java', 'utf8')
   assert.match(android, /setAllowContentAccess\(true\)/)
   assert.match(android, /EXTRA_ALLOW_MULTIPLE/)
   assert.match(android, /getClipData\(\)/)
   assert.match(android, /FLAG_GRANT_READ_URI_PERMISSION/)
+  assert.match(android, /ACTION_OPEN_DOCUMENT_TREE/)
+  assert.match(android, /picked\/\[0-9\]/)
+  assert.match(android, /connect-src 'self'/)
+  assert.match(android, /BOOKMOBI/)
   const books = readFileSync('src/books.tsx', 'utf8')
   assert.match(books, /Array\.from\(e\.target\.files \|\| \[\]\)/)
+  assert.match(books, /readNativeBooks/)
+  assert.match(books, /scanNativeFolder/)
   assert.doesNotMatch(books, /const files = e\.target\.files\s*\n\s*e\.target\.value = ''/)
 })
 

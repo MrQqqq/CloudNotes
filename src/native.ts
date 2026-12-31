@@ -10,7 +10,10 @@ interface AndroidBridge {
   appendExport(chunk: string): boolean
   finishExport(): void
   abortExport(): void
+  pickedBooks?(): string
+  scanFolder?(id: number): void
 }
+type NativeBook = { id: number; name: string; size: number }
 declare global {
   interface Window {
     CloudNotesNative?: AndroidBridge
@@ -49,13 +52,13 @@ if (android) {
     }
   }
 }
-function send(start: (id: number) => void) {
+function send(start: (id: number) => void, timeout = 35000) {
   return new Promise<Reply>((resolve, reject) => {
     const id = ++requestId
     const timer = window.setTimeout(() => {
       callbacks.delete(id)
       reject(Error('连接超时，请检查同步服务地址'))
-    }, 35000)
+    }, timeout)
     callbacks.set(id, (result) => {
       clearTimeout(timer)
       resolve(result)
@@ -84,6 +87,31 @@ export function mobileRequest(path: string, body?: unknown, account?: string): P
   const payload = JSON.stringify(body) ?? ''
   if (apple) return appleMessage('request', { path, payload, account: account || '' })
   return send((id) => android!.request(id, path, payload, account || ''))
+}
+export async function readNativeBooks(): Promise<File[]> {
+  if (!android?.pickedBooks) return []
+  let list: NativeBook[] = []
+  try {
+    list = JSON.parse(android.pickedBooks() || '[]') as NativeBook[]
+  } catch {
+    return []
+  }
+  const files: File[] = []
+  for (const item of list) {
+    const response = await fetch('https://appassets.androidplatform.net/picked/' + item.id)
+    if (!response.ok) continue
+    const blob = await response.blob()
+    if (!blob.size) continue
+    files.push(new File([blob], item.name || '未命名书籍', { type: 'application/octet-stream' }))
+  }
+  return files
+}
+export async function scanNativeFolder(): Promise<File[] | null> {
+  if (!android?.scanFolder) return []
+  const result = await send((id) => android!.scanFolder!(id), 120000)
+  if (result.status !== 200) throw Error(result.data.error || '无法读取文件夹')
+  if (result.data.cancelled) return null
+  return readNativeBooks()
 }
 export async function saveToPhone(name: string, data: BlobPart, type: string) {
   const file = new Blob([data], { type })

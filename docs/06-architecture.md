@@ -57,7 +57,7 @@ Windows 免安装包把 Node.js、服务和前端带到用户电脑，在浏览�
 
 ### 电子书
 
-`shared/bookKinds.mjs` 统一定义书架格式和文件后缀。`bookFormat.ts` 识别格式并处理 EPUB 与 TXT。缺少扩展名，或类型为空、`*/*`、`application/octet-stream` 时，先按文件头识别 MOBI、PalmDOC、PDF，以及 ZIP 内的 EPUB、DOCX、ODT、FB2。Android 选书器打开全部文件，WebView 允许读取 `content://` URI。`kindle.ts` 解压 MOBI、重组 KF8 文本流，`bookMarkup.ts` 提取标记文档的标题和正文，`pdfBook.ts` 用本地 PDF.js 提取每页文字。`bookShelf.ts` 将轻量书架和章节内容分表保存，列表无需加载全文。阅读进度保存章节索引、比例和可选文本偏移。字号或视口变化时先按文字位置重定位，兼容旧比例。保存时检查更新时间，其他标签页删除的书不会因旧阅读窗口自动写回而重新出现。摘录经 `put` 生成全新的个人备忘，本机导入默认仅写入设备。用户选择入库后通过独立接口传输章节及阅读记录。
+`shared/bookKinds.mjs` 统一定义书架格式和文件后缀。`bookFormat.ts` 识别格式并处理 EPUB 与 TXT。缺少扩展名，或类型为空、`*/*`、`application/octet-stream` 时，先按文件头识别 MOBI、PalmDOC、PDF，以及 ZIP 内的 EPUB、DOCX、ODT、FB2。读取时以实际字节为准，不因系统把大小报成 0 而放弃。Android 选书器打开全部文件并尽量从下载目录开始；选中后由应用复制 `content://` 内容再交给页面。扫描文件夹走系统目录授权，按后缀和文件头收集书籍，因此 `.mobi` 不会被「文档」分类隐藏。下载目录本身不能整目录授权，扫描从文档目录开始。`kindle.ts` 解压 MOBI、重组 KF8 文本流，`bookMarkup.ts` 提取标记文档的标题和正文，`pdfBook.ts` 用本地 PDF.js 提取每页文字。`bookShelf.ts` 将轻量书架和章节内容分表保存，列表无需加载全文。阅读进度保存章节索引、比例和可选文本偏移。字号或视口变化时先按文字位置重定位，兼容旧比例。保存时检查更新时间，其他标签页删除的书不会因旧阅读窗口自动写回而重新出现。摘录经 `put` 生成全新的个人备忘，本机导入默认仅写入设备。用户选择入库后通过独立接口传输章节及阅读记录。
 
 `src/cloudShelf.tsx` 提供检索和私人书库界面。`src/libraryClient.ts` 使用 512 KiB 分段上传和下载，不把原始电子书应用到个人文档同步协议。`server/library.mjs` 将分段暂存于 `library_uploads`，提交时验证结构并按账号和章节摘要去重，写入 `library_books`。阅读位置更新使用独立的 `revision`。冲突不会自动覆盖另一端，删除服务器记录也不会远程清除已下载的副本。
 

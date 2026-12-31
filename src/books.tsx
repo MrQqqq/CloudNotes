@@ -36,6 +36,7 @@ import {
   type Chapter,
 } from './bookFormat'
 import { uid, current, blank, put, NetworkError } from './data'
+import { platform, readNativeBooks, scanNativeFolder } from './native'
 import { Modal, errorMsg } from './ui'
 import { useTurnSettings, TurnSettings } from './TurnSettings'
 import { usePageTurn } from './usePageTurn'
@@ -325,7 +326,23 @@ export function Books({ space, login }: { space: string; login: () => void }) {
         <Upload />
         选择电子书
       </button>
-      <button className="soft" disabled={!!loading} onClick={() => folderInput.current?.click()}>
+      <button
+        className="soft"
+        disabled={!!loading}
+        onClick={() => {
+          if (platform === 'Android') {
+            void perform(async (show) => {
+              show('正在读取文件夹…')
+              const files = await scanNativeFolder()
+              if (!files) return
+              if (files.length) queueFiles(files)
+              else report('这个文件夹里没有可导入的电子书。')
+            })
+            return
+          }
+          folderInput.current?.click()
+        }}
+      >
         <FolderSearch />
         扫描文件夹
       </button>
@@ -369,7 +386,12 @@ export function Books({ space, login }: { space: string; login: () => void }) {
         onChange={(e) => {
           const files = Array.from(e.target.files || [])
           e.target.value = ''
-          if (files.length) queueFiles(files)
+          void (async () => {
+            const copied = platform === 'Android' ? await readNativeBooks().catch(() => []) : []
+            if (copied.length) queueFiles(copied)
+            else if (files.length) queueFiles(files)
+            else if (platform === 'Android') report('没有读到所选文件，请改从「下载」目录重新选择。')
+          })()
         }}
       />
       <input
@@ -556,6 +578,9 @@ export function Books({ space, login }: { space: string; login: () => void }) {
               ? '当前书架仅在本机。登录后可在自己的账号中导入并上传电子书。'
               : '导入的书籍仅在本机，点击「存入私人书库」后才会上传。'}
             请保留原文件。
+            {platform === 'Android'
+              ? ' 系统选书器的「文档」分类可能不列出 .mobi。请用「选择电子书」打开「下载」后直接点选；扫描文件夹时请选择下载目录以外的普通文件夹。'
+              : ''}
           </p>
         </>
       )}

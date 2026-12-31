@@ -348,10 +348,11 @@ export function bookFileSupported(file: File) {
 
 export async function readBook(file: File): Promise<Novel> {
   if (file.size > maxBook) throw Error('单本电子书请控制在 200 MB 以内')
-  if (!file.size) throw Error('文件为空，没有可阅读的正文')
   const raw = file.name.trim()
   const suffix = suffixes.find((s) => raw.toLowerCase().endsWith(s.ext))
   const bytes = new Uint8Array(await file.arrayBuffer())
+  if (!bytes.length) throw Error('文件为空，没有可阅读的正文')
+  if (bytes.length > maxBook) throw Error('单本电子书请控制在 200 MB 以内')
   const sniffed = sniffBook(bytes)
   let kind = suffix?.kind || sniffed
   if (sniffed === 'MOBI' && kind !== 'AZW' && kind !== 'AZW3') kind = 'MOBI'
