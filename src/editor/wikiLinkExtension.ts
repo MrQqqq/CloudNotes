@@ -180,7 +180,9 @@ export const WikiLink = Node.create<WikiLinkOptions>({
             if (!state?.open) return false
             const items = searchNotes(state.query, liveNotes(options), options.excludeId())
             if (event.key === 'Escape') {
-              view.dispatch(view.state.tr.setMeta(wikiKey, { ...emptyMenu(), dismissed: true }))
+              view.dispatch(
+                view.state.tr.delete(state.from, state.to).setMeta(wikiKey, { ...emptyMenu(), dismissed: true }),
+              )
               close()
               return true
             }

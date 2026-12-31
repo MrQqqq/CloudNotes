@@ -102,7 +102,9 @@ export const SlashCommand = Extension.create({
             if (!state?.open) return false
             const items = filterSlashCommands(state.query)
             if (event.key === 'Escape') {
-              view.dispatch(view.state.tr.setMeta(slashKey, { ...emptyMenu(), dismissed: true }))
+              view.dispatch(
+                view.state.tr.delete(state.from, state.to).setMeta(slashKey, { ...emptyMenu(), dismissed: true }),
+              )
               close()
               return true
             }
