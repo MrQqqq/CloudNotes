@@ -38,6 +38,7 @@ Windows 免安装包把 Node.js、服务和前端带到用户电脑，在浏览�
 | 协作首页和编辑器 | `src/teamHub.tsx`、`src/teamRoom.tsx` | `src/teamPanels.tsx`、`src/collaboration.css` |
 | 团队协议和草稿 | `src/teamClient.ts`、`src/teamSync.ts` | `shared/changes.mjs`、`server/team.mjs` |
 | 书籍解析与书架 | `src/bookFormat.ts`、`src/bookShelf.ts` | `src/books.tsx`、`src/books.css`、解析限制及迁移 |
+| 关系图谱、划线转待办与复习卡片 | `src/knowledgeGraph.tsx`、`src/reviewCards.tsx`、`src/knowledgeLoop.ts` | 双链、划线存储、计划条目、本机 IndexedDB |
 | 分页与翻页偏好 | `src/pageTurn.ts`、`src/usePageTurn.ts`、`src/TurnSettings.tsx`、`src/readerFonts.ts` | 字体、字号、旋转、键盘、选区、系统减少动态效果 |
 | 数据库和服务生命周期 | `server/db.mjs`、`server/index.mjs` | `server/team.mjs`、清理周期、备份恢复 |
 | 手机原生桥 | `android/src/app/cloudnotes/personal/` | `MainActivity.java`、`SyncTransport.java`、`src/native.ts` |

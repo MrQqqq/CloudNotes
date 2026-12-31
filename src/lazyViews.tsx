@@ -6,6 +6,8 @@ export const Books = lazy(() => import('./books').then((m) => ({ default: m.Book
 export const TeamHub = lazy(() => import('./teamHub').then((m) => ({ default: m.TeamHub })))
 export const TeamRoom = lazy(() => import('./teamRoom').then((m) => ({ default: m.TeamRoom })))
 export const GlobalSearch = lazy(() => import('./globalSearch').then((m) => ({ default: m.GlobalSearch })))
+export const KnowledgeGraph = lazy(() => import('./knowledgeGraph').then((m) => ({ default: m.KnowledgeGraph })))
+export const ReviewDeck = lazy(() => import('./reviewCards').then((m) => ({ default: m.ReviewDeck })))
 export const DeleteDialog = lazy(() => import('./editor').then((m) => ({ default: m.DeleteDialog })))
 export const Organize = lazy(() => import('./editor').then((m) => ({ default: m.Organize })))
 

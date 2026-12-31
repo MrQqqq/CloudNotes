@@ -1165,6 +1165,7 @@ function Reader({
         book={book}
         chapterIndex={point.index}
         chapterText={chapter.text}
+        chapterTitle={chapter.title}
         article={body.current}
         quote={quote}
         onSaved={(text) => {
