@@ -22,6 +22,10 @@
 | GET `/api/read/:token` | 分享令牌 | `{body:{title,body,assets},stamp,expires}`。每分钟限 240 次，撤回或过期为 404 |
 | GET `/s/:token` | 分享令牌 | 返回 HTML 外壳，内容由网页再取 `/api/read/:token` |
 | GET `/downloads/CloudNotes.apk` | 无 | APK 文件，未随包提供时为 404。先看 `/api/me` 的 `apk` |
+| POST `/api/clip/token` | `email,password` | `{ok,id,email,token}`，供网页剪藏扩展登录。每 10 分钟限 20 次 |
+| POST `/api/clip` | `title,url,text,excerpt,destination` | 已登录会话或 `x-clip-token` 时写入账号；本机未登录时进入本地剪藏队列。`destination` 取 `inbox`、`notes` 或 `reading` |
+| GET `/api/clips` | 无 | 仅本机回环地址可读取尚未导入的剪藏队列 |
+| POST `/api/clips/ack` | `ids` | 仅本机回环地址可确认并移除已导入的剪藏 |
 
 `mode` 取 `register`、`login`、`reset`。`device` 长度为 1 到 100，邮箱转小写，密码 8 到 128。启用注册邀请码时 `register` 要带 `access`。启用 SMTP 后注册、重设密码需要 `code`，未启用时无法重设。临时局域网入口只接受 `login`。
 
@@ -144,7 +148,9 @@ POST `/api/team/live` 用于读取与提交正文。最初请求示例如下。
 | `/api/catalog` | `download` 加 `id` | 仅接受目录中的数字编号。已有条目返回 `{created:false,book}`，否则返回 `{job}`。单账号同时处理一项 |
 | `/api/catalog` | `status` 加 `job` | 处理中返回任务编号，完成返回 `{created,book}`。任务自创建起 3 分钟失效，失效后先重新拉书目 |
 
-上传对象为 `{title,author,kind,chapters:[{title,text}]}`。阅读记录为 `{index,ratio,anchor?,progress,marks}`，章节序号从 0 开始，章内比例为 0 至 1，全文进度为 0 至 100 的整数。书签为 `{id,index,ratio,anchor?,snippet}`。每本最多 3,000 个书签。公开目录接口每分钟限制 180 次，检索结果缓存 15 分钟。上游超时或返回异常时提示重试。本机导入不依赖外站。
+上传对象为 `{title,author,kind,chapters:[{title,text,html?}]}`，需要时可附带 `illustrations` 图片映射。阅读记录为 `{index,ratio,anchor?,progress,marks}`，章节序号从 0 开始，章内比例为 0 至 1，全文进度为 0 至 100 的整数。书签为 `{id,index,ratio,anchor?,snippet}`。每本最多 3,000 个书签。公开目录接口每分钟限制 180 次，检索结果缓存 15 分钟。上游超时或返回异常时提示重试。本机导入不依赖外站。
+
+GET `/api/team/reminders` 返回当前账号的团队任务提醒 `{items,unread}`。每项含 `id,room,task,kind,due,text,roomTitle,stamp,seen`。`kind` 为 `assigned`、`upcoming` 或 `overdue`。POST `/api/team/reminders` 可传 `{ids}` 或 `{all:true}` 标记已读。任务完成、删除、改派或文档归档后，对应提醒会结束。
 
 ## 7. 可执行示例
 

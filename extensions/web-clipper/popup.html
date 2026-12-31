@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>CloudNotes 网页剪藏</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <strong>CloudNotes 剪藏</strong>
+      <small>保存当前页到收件箱、笔记或待读清单</small>
+    </header>
+    <label>
+      服务地址
+      <input id="server" type="url" placeholder="http://127.0.0.1:4178" />
+    </label>
+    <div class="row">
+      <label>
+        邮箱
+        <input id="email" type="email" autocomplete="username" />
+      </label>
+      <label>
+        密码
+        <input id="password" type="password" autocomplete="current-password" />
+      </label>
+    </div>
+    <button id="login" type="button">登录账号</button>
+    <p id="account" class="hint">未登录时，本机服务会先收下剪藏，打开 CloudNotes 后自动写入收件箱。</p>
+    <label>
+      保存到
+      <select id="destination">
+        <option value="inbox">收件箱</option>
+        <option value="notes">笔记</option>
+        <option value="reading">待读清单</option>
+      </select>
+    </label>
+    <label>
+      标题
+      <input id="title" />
+    </label>
+    <label>
+      链接
+      <input id="url" />
+    </label>
+    <label>
+      摘录
+      <textarea id="text" rows="6"></textarea>
+    </label>
+    <button id="save" type="button" class="primary">保存剪藏</button>
+    <p id="status" class="hint" role="status"></p>
+    <script src="popup.js"></script>
+  </body>
+</html>

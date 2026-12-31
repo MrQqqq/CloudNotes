@@ -396,6 +396,17 @@ export const Preview = memo(function Preview({ body, assets }: { body: string; a
 })
 
 export function Empty({ title, hint, children }: { title: string; hint?: string; children?: ReactNode }) {
+  const copy =
+    hint ||
+    (title.includes('计划')
+      ? '把要做的事写下来，安排到合适的日期。'
+      : title.includes('文档')
+        ? '从随手记或模板开始，慢慢整理成文。'
+        : title.includes('回收站')
+          ? '移入回收站的内容会在这里保留 30 天。'
+          : title.includes('分享')
+            ? '发布后的只读链接会出现在这里。'
+            : undefined)
   return (
     <div className="empty">
       <span
@@ -403,7 +414,7 @@ export function Empty({ title, hint, children }: { title: string; hint?: string;
         aria-hidden="true"
       />
       <b>{title}</b>
-      {hint && <p>{hint}</p>}
+      {copy && <p>{copy}</p>}
       {children}
     </div>
   )

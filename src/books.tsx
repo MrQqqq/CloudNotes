@@ -3,6 +3,7 @@ import {
   shelf,
   trashShelf,
   loadChapters,
+  loadIllustrations,
   insertBook,
   removeBook,
   trashBook,
@@ -76,9 +77,13 @@ import {
 } from './pageTurn'
 import './books.css'
 import { CloudShelf } from './cloudShelf'
-import { syncProgress, uploadBook } from './libraryClient'
+import { pickProgress, syncProgress, uploadBook } from './libraryClient'
+import { applyChapterMarks, renderChapterHtml, type Illustrations } from './ebookIllustrations'
+import { ShelfSyncBar, useShelfAutoSync } from './ebookAutoSync.tsx'
+import './ebookIllustrations.css'
 import { LocalTrash } from './bookTrash'
 import './bookTrash.css'
+import './styles/polish.css'
 
 const example: Novel = {
   title: '灯塔来信',
@@ -170,7 +175,8 @@ export function Books({
   }
   const [books, set] = useState<Book[]>([]),
     [trashed, setTrashed] = useState<Book[]>([]),
-    [reading, open] = useState<{ book: Book; chapters: Chapter[] } | null>(null)
+    [reading, open] = useState<{ book: Book; chapters: Chapter[]; illustrations?: Illustrations } | null>(null)
+  const autoSync = useShelfAutoSync(space, !reading, () => void refresh())
   const [loading, wait] = useState(''),
     [query, search] = useState(''),
     [issue, report] = useState('')
@@ -248,7 +254,7 @@ export function Books({
         return report('未找到正文，请重新导入')
       }
       report('')
-      open({ book, chapters })
+      open({ book, chapters, illustrations: await loadIllustrations(space, book.id) })
     } catch {
       report('本机书架暂时无法读取')
     }
@@ -296,7 +302,7 @@ export function Books({
     say('')
     report('')
     wait(`正在准备导入 ${files.length} 本电子书…`)
-    const imported: { book: Book; chapters: Chapter[] }[] = []
+    const imported: { book: Book; chapters: Chapter[]; illustrations?: Illustrations }[] = []
     const failed: string[] = []
     let existing = await shelf(space)
     try {
@@ -321,7 +327,7 @@ export function Books({
           }
           const book = await insertBook(space, uid(), novel)
           existing = [book, ...existing]
-          imported.push({ book, chapters: novel.chapters })
+          imported.push({ book, chapters: novel.chapters, illustrations: novel.illustrations })
           await new Promise((ok) => setTimeout(ok, 0))
         } catch (error) {
           const message = error instanceof Error ? error.message : '格式无法识别'
@@ -353,7 +359,7 @@ export function Books({
       const novel = example
       const book = await insertBook(space, uid(), novel)
       await refresh()
-      open({ book, chapters: novel.chapters })
+      open({ book, chapters: novel.chapters, illustrations: novel.illustrations })
       return
     }
     await importFiles([file])
@@ -438,6 +444,7 @@ export function Books({
         </h1>
         {upload}
       </div>
+      {space !== 'guest' && <ShelfSyncBar space={space} status={autoSync} />}
       <input
         type="file"
         disabled={!!loading}
@@ -623,12 +630,23 @@ export function Books({
                   <button
                     className={'book-backup' + (book.pending ? ' awaiting' : '')}
                     disabled={!!loading}
+                    title={book.pending ? '点击合并进度。右键可选择保留本机或云端副本。' : undefined}
                     onClick={() => backup(book)}
+                    onContextMenu={(e) => {
+                      if (!book.cloudId || !book.pending) return
+                      e.preventDefault()
+                      const local = confirm('保留本机进度和书签并同步到云端？取消后可再选择云端副本。')
+                      void perform(async () => {
+                        if (local) await pickProgress(space, book, 'local')
+                        else if (confirm('改用云端进度和书签？')) await pickProgress(space, book, 'cloud')
+                        await refresh()
+                      })
+                    }}
                   >
                     {book.cloudId ? book.pending ? <RefreshCw /> : <CloudCheck /> : <CloudUpload />}
                     {book.cloudId
                       ? book.pending
-                        ? '进度待同步 · 点击处理'
+                        ? '进度待同步 · 点击合并'
                         : '已存入 · 同步进度'
                       : '存入私人书库'}
                   </button>
@@ -644,7 +662,7 @@ export function Books({
           {books.length > 0 && !shown.length && <p className="hint">没有符合条件的书籍。</p>}
           <p className="shelf-note">
             阅读时轻点正文中央可显示或收起工具栏。支持 {bookFormatList}，单本最多 200
-            MB。仅提取未加密的文字正文，PDF 按原页码分段，图片和扫描页不会导入。
+            MB。EPUB 与 HTML 会保留插图、标题、引用、列表和强调。PDF 按原页码分段，扫描页需先识别文字。
             {space === 'guest'
               ? '当前书架仅在本机。登录后可在自己的账号中导入并上传电子书。'
               : '导入的书籍仅在本机，点击「存入私人书库」后才会上传。'}
@@ -721,11 +739,13 @@ export function Books({
 function Reader({
   book,
   chapters,
+  illustrations,
   space,
   close,
 }: {
   book: Book
   chapters: Chapter[]
+  illustrations?: Illustrations
   space: string
   close: (b: Book) => void
 }) {
@@ -757,9 +777,10 @@ function Reader({
   const { highlights, reload: reloadHighlights } = useBookHighlights(space, book.id)
   const [speaking, setSpeaking] = useState<number>()
   useReadingClock(space, book.id, state.progress, true)
+  const formatted = chapter.html ? renderChapterHtml(chapter.html, illustrations, chapter.title) : ''
   const paragraphs = useMemo(
-    () => renderChapterText(chapter.text, highlights, point.index, point.hit, speaking),
-    [chapter, highlights, point.hit, point.index, speaking],
+    () => (formatted ? null : renderChapterText(chapter.text, highlights, point.index, point.hit, speaking)),
+    [chapter, formatted, highlights, point.hit, point.index, speaking],
   )
 
   const [quote, select] = useState('')
@@ -778,6 +799,17 @@ function Reader({
   const restoredScroll = useRef<number | null>(null)
   const [markedId, setMarkedId] = useState<string>()
   const body = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    if (!formatted || !body.current) return
+    const marks: { start: number; end: number; className: string; id?: string }[] = highlights
+      .filter((item) => item.index === point.index)
+      .map((item) => ({ start: item.start, end: item.end, className: 'hl-' + item.color, id: item.id }))
+    if (point.hit) {
+      const at = chapter.text.indexOf(point.hit)
+      if (at >= 0) marks.push({ start: at, end: at + point.hit.length, className: 'search-hit' })
+    }
+    applyChapterMarks(body.current, chapter.text, marks)
+  }, [formatted, highlights, point.hit, point.index, chapter.text])
   const text = useRef<ReturnType<typeof indexText> | null>(null)
   function toggleTools() {
     if (!panel && !window.getSelection()?.toString()) setTools((visible) => !visible)
@@ -1121,7 +1153,7 @@ function Reader({
           <div className="reader-leaf">
             <div className="reader-window">
               <article ref={body} key={point.index}>
-                {paragraphs}
+                {formatted ? <div className="reader-html" dangerouslySetInnerHTML={{ __html: formatted }} /> : paragraphs}
                 {!paged && (
                   <button
                     className="next-chapter"
@@ -1165,6 +1197,7 @@ function Reader({
         book={book}
         chapterIndex={point.index}
         chapterText={chapter.text}
+        chapterTitle={chapter.title}
         article={body.current}
         quote={quote}
         onSaved={(text) => {

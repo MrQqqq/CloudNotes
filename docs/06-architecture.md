@@ -33,11 +33,15 @@ Windows 免安装包把 Node.js、服务和前端带到用户电脑，在浏览�
 | 普通文档与清单关联 | `src/editor.tsx`、`src/ui.tsx`、`src/exportFile.ts`、`src/data.ts`、`src/editor/` | Tiptap 转换、双链、提示块、斜杠指令、`shared/model.mjs`、历史恢复 |
 | 文件、图片、个人备份 | `src/files.ts` | `src/native.ts`、备份格式、分享附件过滤 |
 | 计划、周目标、月历、四象限、番茄钟 | `src/plans.tsx`、`src/calendar.ts`、`src/planRecurrence.ts`、`src/planQuadrants.tsx`、`src/pomodoro.tsx`、`src/icsCalendar.ts` | 首页、团队任务、本地时区、重复推进、清单锚点及跨月用例 |
+| 时间块、习惯与周复盘 | `src/timeBlocking.tsx`、`src/habitTracker.tsx`、`src/weeklyReview.tsx`、`src/planFocus.css` | 计划时段、本机习惯库、周汇总与复盘笔记 |
+| 网页剪藏 | `extensions/web-clipper/`、`src/webClip.ts`、`server/clip.mjs` | `/api/clip`、本机队列、扩展来源校验 |
 | 登录、推送、手机连接 | `src/account.tsx` | `server/index.mjs`、`server/lan.mjs`、Android 网络层 |
 | 分享、个人历史 | `src/share.tsx` | `makeSnapshot`、`shares` 表、`/s/:token` |
 | 协作首页和编辑器 | `src/teamHub.tsx`、`src/teamRoom.tsx` | `src/teamPanels.tsx`、`src/collaboration.css` |
 | 团队协议和草稿 | `src/teamClient.ts`、`src/teamSync.ts` | `shared/changes.mjs`、`server/team.mjs` |
 | 书籍解析与书架 | `src/bookFormat.ts`、`src/bookShelf.ts` | `src/books.tsx`、`src/books.css`、解析限制及迁移 |
+| 关系图谱、划线转待办与复习卡片 | `src/knowledgeGraph.tsx`、`src/reviewCards.tsx`、`src/knowledgeLoop.ts` | 双链、划线存储、计划条目、本机 IndexedDB |
+| 界面润色 | `src/styles/polish.css` | 浅色与深色下的卡片、按钮、图谱、复习、时间块、习惯、阅读器和团队提醒 |
 | 分页与翻页偏好 | `src/pageTurn.ts`、`src/usePageTurn.ts`、`src/TurnSettings.tsx`、`src/readerFonts.ts` | 字体、字号、旋转、键盘、选区、系统减少动态效果 |
 | 数据库和服务生命周期 | `server/db.mjs`、`server/index.mjs` | `server/team.mjs`、清理周期、备份恢复 |
 | 手机原生桥 | `android/src/app/cloudnotes/personal/` | `MainActivity.java`、`SyncTransport.java`、`src/native.ts` |
@@ -59,7 +63,7 @@ Windows 免安装包把 Node.js、服务和前端带到用户电脑，在浏览�
 
 `shared/bookKinds.mjs` 统一定义书架格式和文件后缀。`bookFormat.ts` 识别格式并处理 EPUB 与 TXT。缺少扩展名，或类型为空、`*/*`、`application/octet-stream` 时，先按文件头识别 MOBI、PalmDOC、PDF，以及 ZIP 内的 EPUB、DOCX、ODT、FB2。读取时以实际字节为准，不因系统把大小报成 0 而放弃。Android 选书器打开全部文件并尽量从下载目录开始；选中后由应用复制 `content://` 内容再交给页面。扫描文件夹走系统目录授权，按后缀和文件头收集书籍，因此 `.mobi` 不会被「文档」分类隐藏。下载目录本身不能整目录授权，扫描从文档目录开始。`kindle.ts` 解压 MOBI、重组 KF8 文本流，`bookMarkup.ts` 提取标记文档的标题和正文，`pdfBook.ts` 用本地 PDF.js 提取每页文字。`bookShelf.ts` 将轻量书架和章节内容分表保存，列表无需加载全文。阅读进度保存章节索引、比例和可选文本偏移。字号或视口变化时先按文字位置重定位，兼容旧比例。保存时检查更新时间，其他标签页删除的书不会因旧阅读窗口自动写回而重新出现。摘录经 `put` 生成全新的个人备忘，本机导入默认仅写入设备。用户选择入库后通过独立接口传输章节及阅读记录。
 
-`src/cloudShelf.tsx` 提供检索和私人书库界面。`src/libraryClient.ts` 使用 512 KiB 分段上传和下载，不把原始电子书应用到个人文档同步协议。`src/ebookUpload.ts` 记录本机上传会话，中断后先查询 `status` 再补传缺失分段。`server/library.mjs` 将分段暂存于 `library_uploads`，提交时验证结构并按账号和章节摘要去重，写入 `library_books`。阅读位置更新使用独立的 `revision`。冲突不会自动覆盖另一端，删除服务器记录也不会远程清除已下载的副本。划线批注、阅读统计和听书分别由 `src/ebookHighlights.ts`、`src/ebookStats.ts`、`src/ebookTts.ts` 处理，共享类型放在 `shared/ebook.mjs`。
+`src/cloudShelf.tsx` 提供检索和私人书库界面。`src/libraryClient.ts` 使用 512 KiB 分段上传和下载，不把原始电子书应用到个人文档同步协议。`src/ebookUpload.ts` 记录本机上传会话，中断后先查询 `status` 再补传缺失分段。`src/ebookIllustrations.ts` 提取并消毒 EPUB 与 HTML 插图和结构化正文。`src/ebookAutoSync.ts` 在登录后后台同步书库，并按字段合并阅读进度。`server/library.mjs` 将分段暂存于 `library_uploads`，提交时验证结构并按账号和章节摘要去重，写入 `library_books`。阅读位置更新使用独立的 `revision`。冲突时客户端先合并再提交，仍可指定保留某一端副本。删除服务器记录也不会远程清除已下载的副本。划线批注、阅读统计和听书分别由 `src/ebookHighlights.ts`、`src/ebookStats.ts`、`src/ebookTts.ts` 处理，共享类型放在 `shared/ebook.mjs`。团队截止提醒由 `server/teamReminders.mjs` 扫描并经 `/api/team/reminders` 提供给客户端。网页剪藏由 `server/clip.mjs` 提供 `/api/clip`，扩展来源可跨域提交。
 
 `server/catalog.mjs` 从精选目录或经筛选的 Gutendex 结果中取编号，按固定地址请求公开 TXT，检查编号与起止标识。`shared/textBook.mjs` 统一处理编码和章节。Z-Library 仅提供浏览器外链，服务端不接收外站登录信息。
 
@@ -68,9 +72,11 @@ Windows 免安装包把 Node.js、服务和前端带到用户电脑，在浏览�
 | 位置 | 内容 | 生命周期 |
 | --- | --- | --- |
 | 网页 `xuye-v1` / APK `cloudnotes-android-v1` | `items` 当前条目与待确认请求，`localVersions` 本地版本，`meta` 账号指针、速记和协作草稿 | 以访客或账号为前缀。网页登录切换会通知其他同源标签页 |
-| `cloudnotes-reader` | `books` 元信息、进度、书签和回收站标记，`chapters` 章节数组 | 数据库版本 2。按空间和书籍 ID 分隔 |
+| `cloudnotes-reader` | `books` 元信息、进度、书签和回收站标记，`chapters` 章节数组，`illustrations` 内嵌插图 | 数据库版本 3。按空间和书籍 ID 分隔 |
 | `cloudnotes-ebook` | `highlights` 划线批注，`stats` 阅读统计，`uploads` 续传会话 | 按空间分隔。个人 JSON 可导出划线、统计和书架目录 |
 | `cloudnotes-focus-v1` | `sessions` 番茄钟记录，`prefs` 专注时长偏好 | 保存在当前设备，按完成时间汇总今日次数和分钟 |
+| `cloudnotes-review` | `cards` 间隔复习卡片 | 数据库版本 1。按空间保存，本机复习进度 |
+| `cloudnotes-habits-v1` | `spaces` 习惯与打卡记录 | 数据库版本 1。按空间保存连续天数 |
 | localStorage | 外观、阅读参数、排序等 | 本设备偏好 |
 | sessionStorage | `cn-active-tab` 标记协作标签页 | 用于区分不同编辑窗口与其草稿 |
 | Cache Storage | 带内容摘要的应用外壳 | 生产网页安装新缓存后更新，忽略 API 与下载 |

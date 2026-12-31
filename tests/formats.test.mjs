@@ -192,12 +192,18 @@ test('HTML、Markdown 保留标题、实体、段落与链接文字，不执行�
   )
   assert.equal(b.author, '齐齐')
   assert.equal(b.title, '笔记')
-  assert.deepEqual(b.chapters, [{ title: '每日', text: '海&天\n早安' }])
+  assert.deepEqual(
+    b.chapters.map(({ title, text }) => ({ title, text })),
+    [{ title: '每日', text: '海&天\n早安' }],
+  )
   const md = await read('# 早晨\n\n**早上**好。\n\n## 晚上\n\n[晚安](https://example.invalid)', 'a.md')
-  assert.deepEqual(md.chapters, [
-    { title: '早晨', text: '早上好。' },
-    { title: '晚上', text: '晚安' },
-  ])
+  assert.deepEqual(
+    md.chapters.map(({ title, text }) => ({ title, text })),
+    [
+      { title: '早晨', text: '早上好。' },
+      { title: '晚上', text: '晚安' },
+    ],
+  )
 })
 test('分行标题正确断词，保留目录文字和以章节名开头的正文', async () => {
   const markup =

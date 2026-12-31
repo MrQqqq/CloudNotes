@@ -56,7 +56,9 @@ npm run dev -- --port 5173 --strictPort
 npm run build
 npm test
 node --test tests/team.test.mjs tests/client.test.mjs tests/search.test.mjs
-node --test tests/books.test.mjs tests/pageTurn.test.mjs tests/ebook.test.mjs
+node --test tests/books.test.mjs tests/pageTurn.test.mjs tests/ebook.test.mjs tests/illustrations.test.mjs
+node --test tests/knowledge.test.mjs tests/focus.test.mjs
+node scripts/restore-drill.mjs
 node --test tests/api.test.mjs tests/calendar.test.mjs tests/plan.test.mjs tests/notes.test.mjs tests/android.test.mjs
 ```
 
@@ -79,10 +81,13 @@ node --test tests/api.test.mjs tests/calendar.test.mjs tests/plan.test.mjs tests
 | `android.test.mjs` | 3 | 安装包与网页一致、本机导出桥接、Java 网络层连接真实测试服务 |
 | `files.test.mjs` | 3 | 阅读字体偏好、备份预检、带图片 Markdown ZIP 导回 |
 | `ebook.test.mjs` | 6 | 划线持久化、阅读统计汇总、备份含书架、分段续传和听书段落 |
+| `illustrations.test.mjs` | 6 | 插图与结构化正文、划线偏移、进度合并、团队提醒和恢复演练 |
 | `notes.test.mjs` | 4 | 提示块往返、双链解析与反向链接、斜杠指令筛选、速记转文档 |
+| `knowledge.test.mjs` | 2 | 关系图谱连线、划线转待办和间隔复习卡片 |
+| `focus.test.mjs` | 5 | 时间块吸附与重叠、习惯连续天数、周复盘汇总、网页剪藏接口 |
 | `search.test.mjs` | 3 | 统一搜索分类、笔记协作文档与电子书匹配 |
 
-2.5.0 版共 127 项，包含 iOS、macOS、PWA、ICO 和 Android 图标检查。缺少 `dist/sw.js` 会跳过网页资源验证。缺少 `downloads/CloudNotes.apk` 会跳过包内容核对。没有 `JAVA_HOME` 且上级 `toolchain/` 找不到 JDK 时会跳过 Java 网络验证。源码 ZIP 默认不包含签名和 APK。要完整核对请构建同一版本的 APK 或把与本次构建匹配的发布 APK 放到指定路径。旧 APK 配新 `dist` 会导致资源一致性测试失败。
+2.5.0 版共 140 项，包含 iOS、macOS、PWA、ICO 和 Android 图标检查。缺少 `dist/sw.js` 会跳过网页资源验证。缺少 `downloads/CloudNotes.apk` 会跳过包内容核对。没有 `JAVA_HOME` 且上级 `toolchain/` 找不到 JDK 时会跳过 Java 网络验证。源码 ZIP 默认不包含签名和 APK。要完整核对请构建同一版本的 APK 或把与本次构建匹配的发布 APK 放到指定路径。旧 APK 配新 `dist` 会导致资源一致性测试失败。
 
 ## 4. Android 构建、安装与签名
 

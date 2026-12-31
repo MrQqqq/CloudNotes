@@ -505,6 +505,7 @@ export async function boot() {
       vapid: info.vapid,
     })
     await switchTo(info.account)
+    void import('./webClip.ts').then((mod) => mod.pullLocalClips()).catch(() => {})
   } catch (e) {
     if (!(e instanceof NetworkError)) throw e
     await switchTo(saved || null)
