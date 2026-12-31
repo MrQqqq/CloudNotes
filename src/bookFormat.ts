@@ -1,12 +1,13 @@
 import { unzipSync, strFromU8 } from 'fflate'
 import { formats } from '../shared/bookKinds.mjs'
 
-export type Chapter = { title: string; text: string }
+export type Chapter = { title: string; text: string; html?: string }
 export type Novel = {
   title: string
   author: string
   kind: keyof typeof formats | '短篇'
   chapters: Chapter[]
+  illustrations?: Record<string, string>
 }
 // Keep original indices when ranking matches. A title hit should always
 // land at the start, even if the same words recur halfway through the text.
@@ -21,6 +22,13 @@ export function chapterMatches(chapters: Chapter[], term: string) {
 }
 export const maxBook = 200 * 1024 * 1024
 import { decodeBook, parseTxt, parseTxtAsync, splitHeadings, heading, isHeading, addChapter } from '../shared/textBook.mjs'
+import {
+  attachChapterHtml,
+  chapterHasImage,
+  createHtmlSink,
+  createIllustrationBag,
+  type IllustrationBag,
+} from './ebookIllustrations.ts'
 export { decodeBook, parseTxt }
 
 function xml(bytes: Uint8Array) {
@@ -136,11 +144,14 @@ function epubSections(
   targets: Map<string, string> | undefined,
   fallback: string,
   chapters: Chapter[],
+  format?: { bag: IllustrationBag; file: string },
 ) {
   const seen = new Set<string>()
   let title = targets?.get('') || '',
     pinned = !!title
   let parts: string[] = []
+  const sink = format ? createHtmlSink(format.bag, format.file) : undefined
+  sink?.reset(title)
   function flush() {
     const rows = parts
       .join('')
@@ -148,24 +159,35 @@ function epubSections(
       .map((s) => s.trim())
       .filter(Boolean)
     parts = []
-    if (!rows.length) return
+    const html = sink?.result() || ''
+    sink?.reset(title)
+    if (!rows.length && !chapterHasImage(html)) return
+    if (!rows.length) rows.push('插图')
     if (title && rows[0] === title && rows.length > 1) rows.shift()
     const text = rows.join('\n')
+    const start = chapters.length
     if (!pinned && rows.some(isHeading) && (!title || heading.test(title) || text.length > 30000)) {
       splitHeadings(chapters, text, title || '正文')
     } else addChapter(chapters, title || fallback, text)
+    if (format) attachChapterHtml(chapters, start, html)
   }
   function visit(n: Node, depth: number) {
     if (depth > 100) throw Error('EPUB 章节结构过深')
     if (n.nodeType === 3 || n.nodeType === 4) {
-      parts.push((n.nodeValue || '').replace(/\s+/g, ' '))
+      const value = (n.nodeValue || '').replace(/\s+/g, ' ')
+      parts.push(value)
+      sink?.text(value)
       return
     }
     if (n.nodeType !== 1) return
     const e = n as Element,
       name = e.localName.toLowerCase()
+    if (name === 'img' || name === 'image' || name === 'svg') {
+      if (!sink || sink.image(e)) parts.push('\n插图\n')
+      return
+    }
     if (
-      /^(script|style|iframe|svg|object|audio|video|nav|noscript|template|head|rt)$/.test(name) ||
+      /^(script|style|iframe|object|audio|video|nav|noscript|template|head|rt)$/.test(name) ||
       e.hasAttribute('hidden') ||
       e.getAttribute('aria-hidden') === 'true' ||
       /(?:display\s*:\s*none|visibility\s*:\s*hidden)/i.test(e.getAttribute('style') || '')
@@ -179,6 +201,7 @@ function epubSections(
       flush()
       title = targets!.get(id)!
       pinned = true
+      sink?.reset(title)
     }
     // Use the actual document order. An h1 later in a file must not rename
     // introductory text or a preceding h2. Anchors nested in h tags still run.
@@ -189,11 +212,14 @@ function epubSections(
         flush()
         title = label
         pinned = false
+        sink?.reset(title)
       }
     }
     const block = /^(p|div|br|section|li|blockquote|h[1-6]|tr|hr|article)$/.test(name)
     if (block) parts.push('\n')
-    for (let c = e.firstChild; c; c = c.nextSibling) visit(c, depth + 1)
+    const descend = sink ? sink.open(e) : true
+    if (descend) for (let c = e.firstChild; c; c = c.nextSibling) visit(c, depth + 1)
+    sink?.close()
     if (block) parts.push('\n')
   }
   visit(body, 0)
@@ -205,7 +231,7 @@ export async function parseEpub(bytes: Uint8Array, name: string): Promise<Novel>
   const zip = unzipSync(bytes, {
     filter: (f) => {
       if (++files > 25000) throw Error('EPUB 文件条目太多')
-      if (!/\.(?:xml|opf|x?html?|ncx|xht)$/i.test(f.name)) return false
+      if (!/\.(?:xml|opf|x?html?|ncx|xht|jpe?g|png|gif|webp|svg)$/i.test(f.name)) return false
       size += f.originalSize
       if (size > 200 * 1024 * 1024 || f.originalSize > 40 * 1024 * 1024)
         throw Error('EPUB 解压后过大，请分册导入')
@@ -215,12 +241,10 @@ export async function parseEpub(bytes: Uint8Array, name: string): Promise<Novel>
   const container = zip['META-INF/container.xml']
   if (!container) throw Error('无法读取 EPUB 目录')
   const encryption = zip['META-INF/encryption.xml']
-  if (
-    encryption &&
-    nodes(xml(encryption), 'CipherReference').some((n) =>
-      /\.(?:x?html?|xht|opf)(?:[?#]|$)/i.test(n.getAttribute('URI') || ''),
-    )
-  )
+  const locked = encryption
+    ? nodes(xml(encryption), 'CipherReference').map((n) => n.getAttribute('URI') || '')
+    : []
+  if (locked.some((uri) => /\.(?:x?html?|xht|opf)(?:[?#]|$)/i.test(uri)))
     throw Error('这本 EPUB 的正文已加密，请选择未加密的文字版')
   const path = nodes(xml(container), 'rootfile')[0]?.getAttribute('full-path')
   if (!path || !zip[path]) throw Error('EPUB 缺少书籍信息')
@@ -231,6 +255,10 @@ export async function parseEpub(bytes: Uint8Array, name: string): Promise<Novel>
     .filter(Boolean)
     .join('、')
   const { entries, toc } = epubToc(opf, path, zip)
+  const bag = createIllustrationBag(
+    zip,
+    locked.map((uri) => resolveName(path, uri.split('#', 1)[0])),
+  )
   const chapters: Chapter[] = []
   let index = 0,
     bytesRead = 0
@@ -249,10 +277,11 @@ export async function parseEpub(bytes: Uint8Array, name: string): Promise<Novel>
     // A single broken fragment can still supply the file title. Never guess
     // which chapter to use when there are multiple missing targets.
     const single = targets?.size === 1 ? [...targets.values()][0] : ''
-    epubSections(body, targets, single || fallback, chapters)
+    epubSections(body, targets, single || fallback, chapters, { bag, file })
   }
   if (!chapters.length) throw Error('没有可阅读的正文，请使用未加密的文字版 EPUB')
-  return { title: title.slice(0, 240), author: author.slice(0, 160), kind: 'EPUB', chapters }
+  const illustrations = Object.keys(bag.items).length ? bag.items : undefined
+  return { title: title.slice(0, 240), author: author.slice(0, 160), kind: 'EPUB', chapters, illustrations }
 }
 const suffixes = Object.entries(formats).flatMap(([kind, values]) =>
   values.map((ext) => ({ ext: '.' + ext, kind: kind as keyof typeof formats })),

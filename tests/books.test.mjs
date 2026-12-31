@@ -46,10 +46,14 @@ test('EPUB 按 spine 阅读顺序加载，解析相对目录与书名作者，�
   const novel = await readBook(new File([book], 'sample.epub'))
   assert.equal(novel.author, '匿名')
   assert.equal(novel.title, '两座岛')
-  assert.deepEqual(novel.chapters, [
-    { title: '出发', text: '风从海上来。\n靠岸' },
-    { title: '小岛', text: '第二座岛。' },
-  ])
+  assert.deepEqual(
+    novel.chapters.map(({ title, text }) => ({ title, text })),
+    [
+      { title: '出发', text: '风从海上来。\n靠岸' },
+      { title: '小岛', text: '第二座岛。' },
+    ],
+  )
+  assert.match(novel.chapters[0].html || '', /<strong>海上<\/strong>/)
 })
 test('拒绝空文件、非书籍、超限文件和包含自定义实体的书籍', async () => {
   await assert.rejects(readBook(new File([''], 'empty.txt')), /正文/)
@@ -126,9 +130,12 @@ test('EPUB 2 支持 NCX 相对目录和单个 XHTML 中的多章小说', async (
     ),
   })
   const novel = await parseEpub(book, '山谷')
-  assert.deepEqual(novel.chapters, [
-    { title: '引子', text: '春去秋来。' },
-    { title: '第一章 初见', text: '春天。' },
-    { title: '第二章 再会', text: '秋天。' },
-  ])
+  assert.deepEqual(
+    novel.chapters.map(({ title, text }) => ({ title, text })),
+    [
+      { title: '引子', text: '春去秋来。' },
+      { title: '第一章 初见', text: '春天。' },
+      { title: '第二章 再会', text: '秋天。' },
+    ],
+  )
 })

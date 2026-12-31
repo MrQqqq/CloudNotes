@@ -1,5 +1,6 @@
 import { highlightSchema, highlightColors } from '../shared/ebook.mjs'
 import { connectEbook, ebookKey, spaceRange } from './ebookStore.ts'
+import { articleTextOffset, mapCompactOffset } from './ebookIllustrations.ts'
 import type { Highlight, HighlightColor } from './ebookTypes.ts'
 
 export { highlightColors }
@@ -114,14 +115,17 @@ function nodeOffset(root: Node, node: Node, offset: number) {
 export function chapterOffset(article: HTMLElement, node: Node, offset: number, chapterText: string) {
   const paragraphs = [...article.querySelectorAll(':scope > p')]
   const slices = paragraphSlices(chapterText)
-  for (let i = 0; i < paragraphs.length; i++) {
-    const paragraph = paragraphs[i]
-    if (paragraph === node || paragraph.contains(node)) {
-      const local = Math.max(0, Math.min(slices[i]?.text.length || 0, nodeOffset(paragraph, node, offset)))
-      return (slices[i]?.start || 0) + local
+  if (paragraphs.length === slices.length) {
+    for (let i = 0; i < paragraphs.length; i++) {
+      const paragraph = paragraphs[i]
+      if (paragraph === node || paragraph.contains(node)) {
+        const local = Math.max(0, Math.min(slices[i]?.text.length || 0, nodeOffset(paragraph, node, offset)))
+        return (slices[i]?.start || 0) + local
+      }
     }
   }
-  return chapterText.length
+  const compact = articleTextOffset(article, node, offset)
+  return mapCompactOffset(chapterText, compact)
 }
 
 export function readSelection(article: HTMLElement, chapterText: string) {

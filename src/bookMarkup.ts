@@ -3,6 +3,7 @@ import { unzipSync } from 'fflate'
 import { marked } from 'marked'
 import { addChapter, decodeBook, isHeading, splitHeadings } from '../shared/textBook.mjs'
 import type { Chapter, Novel } from './bookFormat.ts'
+import { enrichMarkupNovel } from './ebookIllustrations.ts'
 
 const MB = 1024 * 1024
 type Kind = Novel['kind']
@@ -398,5 +399,13 @@ export function parseDocument(data: Uint8Array, name: string, kind: Kind) {
   const text = readMarkup(source)
   if (text.includes('\0')) throw Error('无法识别正文编码，请检查文件格式')
   if (kind === 'FB2' && !/<(?:[\w.-]+:)?FictionBook\b/i.test(text)) throw Error('无效的 FB2 电子书')
-  return parseMarkup(text, name, kind, meta)
+  const novel = parseMarkup(text, name, kind, meta)
+  if (kind !== 'HTML' && kind !== 'Markdown') return novel
+  const sourceHtml = kind === 'Markdown' ? String(marked.parse(text, { async: false })) : text
+  const rich = enrichMarkupNovel(sourceHtml, novel.chapters, novel.illustrations)
+  return {
+    ...novel,
+    chapters: rich.chapters,
+    illustrations: Object.keys(rich.illustrations).length ? rich.illustrations : undefined,
+  }
 }

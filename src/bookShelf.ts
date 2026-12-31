@@ -21,14 +21,16 @@ export type Book = Point &
 interface Library extends DBSchema {
   books: { key: string; value: Book }
   chapters: { key: string; value: Chapter[] }
+  illustrations: { key: string; value: Record<string, string> }
 }
 
 // List and update the small shelf entries without reading or rewriting whole novels.
 function openLibrary() {
-  return openDB<Library>('cloudnotes-reader', 2, {
+  return openDB<Library>('cloudnotes-reader', 3, {
     upgrade(db) {
       if (!db.objectStoreNames.contains('books')) db.createObjectStore('books')
       if (!db.objectStoreNames.contains('chapters')) db.createObjectStore('chapters')
+      if (!db.objectStoreNames.contains('illustrations')) db.createObjectStore('illustrations')
     },
   })
 }
@@ -59,13 +61,17 @@ export async function loadChapters(space: string, id: string) {
   return (await connect()).get('chapters', bucket(space, id))
 }
 
+export async function loadIllustrations(space: string, id: string) {
+  return (await connect()).get('illustrations', bucket(space, id))
+}
+
 export async function insertBook(
   space: string,
   id: string,
   novel: Novel,
   position?: Pick<Book, 'cloudId' | 'revision' | 'marks' | 'index' | 'anchor' | 'ratio' | 'progress'>,
 ) {
-  const { chapters, ...meta } = novel
+  const { chapters, illustrations, ...meta } = novel
   const book: Book = {
     ...meta,
     id,
@@ -79,10 +85,13 @@ export async function insertBook(
     chapter: chapters[position?.index ?? 0].title,
   }
   const key = bucket(space, id)
-  const tx = (await connect()).transaction(['books', 'chapters'], 'readwrite')
+  const tx = (await connect()).transaction(['books', 'chapters', 'illustrations'], 'readwrite')
   await Promise.all([
     tx.objectStore('books').add(book, key),
     tx.objectStore('chapters').add(chapters, key),
+    illustrations && Object.keys(illustrations).length
+      ? tx.objectStore('illustrations').put(illustrations, key)
+      : Promise.resolve(),
     tx.done,
   ])
   return book
@@ -90,8 +99,13 @@ export async function insertBook(
 
 export async function removeBook(space: string, id: string) {
   const key = bucket(space, id)
-  const tx = (await connect()).transaction(['books', 'chapters'], 'readwrite')
-  await Promise.all([tx.objectStore('books').delete(key), tx.objectStore('chapters').delete(key), tx.done])
+  const tx = (await connect()).transaction(['books', 'chapters', 'illustrations'], 'readwrite')
+  await Promise.all([
+    tx.objectStore('books').delete(key),
+    tx.objectStore('chapters').delete(key),
+    tx.objectStore('illustrations').delete(key),
+    tx.done,
+  ])
 }
 
 export async function trashBook(space: string, id: string) {

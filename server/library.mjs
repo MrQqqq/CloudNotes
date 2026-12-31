@@ -12,9 +12,16 @@ const novel = z.object({
   author: z.string().max(240),
   kind: z.enum(bookKinds),
   chapters: z
-    .array(z.object({ title: z.string().max(200), text: z.string().min(1).max(32000) }))
+    .array(
+      z.object({
+        title: z.string().max(200),
+        text: z.string().min(1).max(32000),
+        html: z.string().max(80000).optional(),
+      }),
+    )
     .min(1)
     .max(10000),
+  illustrations: z.record(z.string().max(40), z.string().max(3_000_000)).optional(),
 })
 const point = z.object({
   index: z.number().int().min(0),
@@ -100,7 +107,13 @@ export function registerLibrary(app, store, { extract, limit, request = fetch })
   function save(uid, raw, state, origin = null) {
     const b = extract(novel, raw)
     checkReading(state, b.chapters.length)
-    const body = Buffer.from(JSON.stringify(b.chapters))
+    const packed =
+      b.illustrations && Object.keys(b.illustrations).length
+        ? { chapters: b.chapters, illustrations: b.illustrations }
+        : b.chapters.some((chapter) => chapter.html)
+          ? { chapters: b.chapters, illustrations: b.illustrations || {} }
+          : b.chapters
+    const body = Buffer.from(JSON.stringify(packed))
     if (body.length > 64 * MB) fail(413, '解析后的书籍超过 64 MiB，请分册上传')
     const digest = createHash('sha256').update(body).digest('hex')
     const same = get(

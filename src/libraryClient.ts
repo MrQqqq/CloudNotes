@@ -1,6 +1,8 @@
 import { call, current, NetworkError, uid } from './data.ts'
-import { insertBook, linkBook, loadChapters, shelf, type Book } from './bookShelf.ts'
+import { insertBook, linkBook, loadChapters, loadIllustrations, shelf, type Book } from './bookShelf.ts'
 import type { Chapter, Novel } from './bookFormat.ts'
+import { packLibraryBody, unpackLibraryBody } from './ebookIllustrations.ts'
+import { mergeReading } from './ebookAutoSync.ts'
 import {
   clearUpload,
   encodeChunk,
@@ -64,7 +66,17 @@ export async function uploadBook(space: string, book: Book, show: Transfer) {
   const { title, author, kind } = book
   const chapters = await loadChapters(space, book.id)
   if (!chapters) throw Error('本机没有这本书的正文')
-  const data = new TextEncoder().encode(JSON.stringify({ title, author, kind, chapters }))
+  const illustrations = await loadIllustrations(space, book.id)
+  const packed = packLibraryBody(chapters, illustrations)
+  const data = new TextEncoder().encode(
+    JSON.stringify({
+      title,
+      author,
+      kind,
+      chapters: Array.isArray(packed) ? packed : packed.chapters,
+      ...(Array.isArray(packed) ? {} : { illustrations: packed.illustrations }),
+    }),
+  )
   if (data.length > 64 * 1024 * 1024) throw Error('解析后超过 64 MiB，请分册导入')
   const session = await prepareUpload(space, book.id, data, uid)
   const upload = session.upload
@@ -126,14 +138,15 @@ export async function cacheBook(space: string, remote: Full, show: Transfer) {
     if (binary.length !== Math.min(block, remote.bytes - part * block)) throw Error('数据不完整，请重新下载')
     for (let i = 0; i < binary.length; i++) data[part * block + i] = binary.charCodeAt(i)
   }
-  const chapters = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(data)) as Chapter[]
+  const packed = unpackLibraryBody(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(data)))
+  const { chapters, illustrations } = packed
   if (!chapters.length || chapters.length !== remote.chapters) throw Error('章节不完整，请重新下载')
   check(space)
   const { title, author, kind } = remote
   return insertBook(
     space,
     all.some((book) => book.id === remote.id) ? uid() : remote.id,
-    { title, author, kind, chapters },
+    { title, author, kind, chapters, illustrations },
     { cloudId: remote.id, revision: remote.revision, ...remote.reading },
   )
 }
@@ -182,7 +195,22 @@ async function promptResponse<T>(request: Promise<T>) {
     clearTimeout(timer)
   }
 }
-export async function syncProgress(space: string, book: Book, interactive: boolean) {
+export async function pickProgress(space: string, book: Book, choice: 'local' | 'cloud') {
+  const id = book.cloudId
+  if (!id) return book
+  const cloud = await promptResponse(getBook(space, id))
+  if (choice === 'local') return sendProgress(space, book, cloud.revision)
+  const chapters = await loadChapters(space, book.id)
+  if (!chapters) throw Error('本机书籍已移除')
+  return linkBook(space, book, {
+    ...cloud.reading,
+    pending: false,
+    revision: cloud.revision,
+    chapter: chapters[cloud.reading.index].title,
+  })
+}
+
+export async function syncProgress(space: string, book: Book, _interactive = false) {
   const id = book.cloudId
   if (!id) return book
   try {
@@ -190,34 +218,28 @@ export async function syncProgress(space: string, book: Book, interactive: boole
       try {
         return await sendProgress(space, book)
       } catch (e) {
-        if (!(e instanceof NetworkError && e.status === 409 && interactive)) throw e
+        if (!(e instanceof NetworkError && e.status === 409)) throw e
       }
     }
     const cloud = await promptResponse(getBook(space, id))
-    if (cloud.revision === book.revision) return book
-    if (book.pending) {
-      const msg =
-        '本机已读 ' +
-        book.progress +
-        '%（' +
-        book.marks.length +
-        ' 个书签），云端已读 ' +
-        cloud.reading.progress +
-        '%（' +
-        cloud.reading.marks.length +
-        ' 个书签）。'
-      if (confirm(msg + '\n用本机进度和书签替换云端？'))
-        return await sendProgress(space, book, cloud.revision)
-      if (!confirm('用云端进度和书签替换本机？取消将保留两端记录，稍后再处理。')) return book
-    }
+    if (cloud.revision === book.revision && !book.pending) return book
+    const merged = mergeReading(book, { ...cloud.reading, stamp: cloud.stamp })
     const chapters = await loadChapters(space, book.id)
     if (!chapters) throw Error('本机书籍已移除')
-    return await linkBook(space, book, {
-      ...cloud.reading,
-      pending: false,
-      revision: cloud.revision,
-      chapter: chapters[cloud.reading.index].title,
+    const same =
+      merged.index === cloud.reading.index &&
+      merged.ratio === cloud.reading.ratio &&
+      merged.progress === cloud.reading.progress &&
+      merged.marks.length === cloud.reading.marks.length &&
+      merged.marks.every((mark, i) => mark.id === cloud.reading.marks[i]?.id)
+    const local = await linkBook(space, book, {
+      ...merged,
+      pending: !same,
+      revision: same ? cloud.revision : book.revision,
+      chapter: chapters[merged.index].title,
     })
+    if (same) return local
+    return sendProgress(space, local, cloud.revision)
   } catch (e) {
     if (e instanceof NetworkError && e.status === 404 && e.message.includes('私人书库里没有'))
       return unlink(space, book)
