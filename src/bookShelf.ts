@@ -15,6 +15,7 @@ export type Book = Point &
     revision?: number
     pending?: boolean
     progress: number
+    deleted?: number
   }
 
 interface Library extends DBSchema {
@@ -24,10 +25,10 @@ interface Library extends DBSchema {
 
 // List and update the small shelf entries without reading or rewriting whole novels.
 function openLibrary() {
-  return openDB<Library>('cloudnotes-reader', 1, {
+  return openDB<Library>('cloudnotes-reader', 2, {
     upgrade(db) {
-      db.createObjectStore('books')
-      db.createObjectStore('chapters')
+      if (!db.objectStoreNames.contains('books')) db.createObjectStore('books')
+      if (!db.objectStoreNames.contains('chapters')) db.createObjectStore('chapters')
     },
   })
 }
@@ -40,9 +41,18 @@ function connect() {
 }
 const bucket = (space: string, id: string) => space + ':' + id
 
+async function allBooks(space: string) {
+  return (await connect()).getAll('books', IDBKeyRange.bound(space + ':', space + ':~'))
+}
+
 export async function shelf(space: string) {
-  const all = await (await connect()).getAll('books', IDBKeyRange.bound(space + ':', space + ':~'))
+  const all = (await allBooks(space)).filter((book) => !book.deleted)
   return all.sort((a, b) => b.stamp - a.stamp)
+}
+
+export async function trashShelf(space: string) {
+  const all = (await allBooks(space)).filter((book) => !!book.deleted)
+  return all.sort((a, b) => (b.deleted || 0) - (a.deleted || 0))
 }
 
 export async function loadChapters(space: string, id: string) {
@@ -84,6 +94,32 @@ export async function removeBook(space: string, id: string) {
   await Promise.all([tx.objectStore('books').delete(key), tx.objectStore('chapters').delete(key), tx.done])
 }
 
+export async function trashBook(space: string, id: string) {
+  const key = bucket(space, id)
+  const tx = (await connect()).transaction('books', 'readwrite')
+  const book = await tx.store.get(key)
+  if (!book) {
+    await tx.done
+    return
+  }
+  await tx.store.put({ ...book, deleted: Date.now(), stamp: Date.now() }, key)
+  await tx.done
+}
+
+export async function restoreBook(space: string, id: string) {
+  const key = bucket(space, id)
+  const tx = (await connect()).transaction('books', 'readwrite')
+  const book = await tx.store.get(key)
+  if (!book) {
+    await tx.done
+    throw Error('回收站里没有这本书')
+  }
+  const next = { ...book, deleted: 0, stamp: Date.now() }
+  await tx.store.put(next, key)
+  await tx.done
+  return next
+}
+
 export async function saveBook(space: string, book: Book) {
   const key = bucket(space, book.id)
   const tx = (await connect()).transaction('books', 'readwrite')
@@ -91,6 +127,7 @@ export async function saveBook(space: string, book: Book) {
   const previous = await tx.store.get(key)
   const ok =
     !!previous &&
+    !previous.deleted &&
     previous.stamp <= book.stamp &&
     (previous.revision || 0) <= (book.revision || 0) &&
     previous.cloudId === book.cloudId
@@ -106,6 +143,7 @@ export async function linkBook(space: string, current: Book, change: Partial<Boo
   const saved = await tx.store.get(key)
   if (
     !saved ||
+    saved.deleted ||
     saved.stamp !== current.stamp ||
     saved.revision !== current.revision ||
     saved.cloudId !== current.cloudId

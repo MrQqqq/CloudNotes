@@ -52,6 +52,9 @@ import { writingMarks, headings, openBody, looksLikeMarkdown, richHtml } from '.
 import { math } from './formula'
 import { EditorTools, TableTools, FindReplace } from './writerTools'
 import { ExportDialog } from './exportDialog'
+import { useEditorViewport } from './editorViewport'
+import './editorViewport.css'
+import 'katex/dist/katex.min.css'
 export function Organize({ item, close, save }: { item: Item; close: () => void; save: (d: Item) => void }) {
   const s = useWorkspace()
   const folders = Object.values(s.entries)
@@ -196,6 +199,7 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
   // Markdown remains the storage and export format. The writing surface is always
   // the ordinary document editor, including documents created by older builds.
   const panel = useRef<HTMLDivElement>(null)
+  useEditorViewport(panel)
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (document.querySelector('dialog[open]')) return

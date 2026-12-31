@@ -18,7 +18,7 @@ export type RecordInfo = {
 type Position = Pick<Book, 'index' | 'ratio' | 'anchor' | 'progress' | 'marks'>
 type Full = Omit<RecordInfo, 'progress'> & { reading: Position }
 type Transfer = (status: string) => void
-export type Library = { books: RecordInfo[]; limit: number; featured: Listing[] }
+export type Library = { books: RecordInfo[]; trash?: RecordInfo[]; limit: number; featured: Listing[] }
 export type Results = { books: Listing[]; more: boolean }
 const block = 512 * 1024
 
@@ -131,6 +131,17 @@ export async function removeCloud(space: string, remote: RecordInfo) {
   await request(space, 'library', { action: 'remove', id: remote.id, revision: remote.revision })
   const local = (await shelf(space)).find((b) => b.cloudId === remote.id)
   if (local) await unlink(space, local)
+}
+export async function trashCloud(space: string, remote: RecordInfo) {
+  await request(space, 'library', { action: 'trash', id: remote.id, revision: remote.revision })
+  const local = (await shelf(space)).find((b) => b.cloudId === remote.id)
+  if (local) await unlink(space, local)
+}
+export async function restoreCloud(space: string, remote: RecordInfo) {
+  return request<Full>(space, 'library', { action: 'restore', id: remote.id, revision: remote.revision })
+}
+export async function purgeCloud(space: string, remote: RecordInfo) {
+  await request(space, 'library', { action: 'purge', id: remote.id, revision: remote.revision })
 }
 export const unlink = (space: string, b: Book) =>
   linkBook(space, b, { cloudId: undefined, revision: undefined, pending: false })

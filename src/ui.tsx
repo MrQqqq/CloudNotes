@@ -16,8 +16,8 @@ import {
   NotebookPen,
 } from 'lucide-react'
 import { documentBody } from './document'
-import { openBody } from './writing'
-import { paintMath } from './formula'
+import { openBody } from './richOpen'
+
 import { overdue } from './calendar'
 import {
   type Item,
@@ -387,7 +387,9 @@ export function SyncStatus({ login, open }: { login: () => void; open?: (id: str
 export const Preview = memo(function Preview({ body, assets }: { body: string; assets: Item['assets'] }) {
   const box = documentBody(openBody(body), assets)
   box.querySelectorAll<HTMLElement>('[data-math]').forEach((el) => {
-    paintMath(el, el.textContent || '', el.dataset.math === 'block')
+    void import('./formula').then(({ paintMath }) =>
+      paintMath(el, el.textContent || '', el.dataset.math === 'block'),
+    )
   })
   return <div className="prose preview" dangerouslySetInnerHTML={{ __html: box.innerHTML }} />
 })

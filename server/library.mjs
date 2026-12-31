@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { key } from '../shared/model.mjs'
-import { fail } from './db.mjs'
+import { day, fail } from './db.mjs'
 import { catalog } from './catalog.mjs'
 import { bookKinds } from '../shared/bookKinds.mjs'
 
@@ -43,6 +43,9 @@ const actions = z.discriminatedUnion('action', [
   z.object({ action: z.literal('body'), id: key, part }),
   z.object({ action: z.literal('progress'), id: key, revision: seq, reading }),
   z.object({ action: z.literal('remove'), id: key, revision: seq }),
+  z.object({ action: z.literal('trash'), id: key, revision: seq }),
+  z.object({ action: z.literal('restore'), id: key, revision: seq }),
+  z.object({ action: z.literal('purge'), id: key, revision: seq }),
 ])
 const sources = z.discriminatedUnion('action', [
   z.object({
@@ -56,7 +59,7 @@ const sources = z.discriminatedUnion('action', [
 function checkReading(value, count) {
   if ([value, ...value.marks].some((p) => p.index >= count)) fail(400, '阅读位置超出章节范围')
 }
-const fields = 'id,title,author,kind,source,bytes,chapters,revision,stamp'
+const fields = 'id,title,author,kind,source,bytes,chapters,revision,stamp,deleted'
 export function registerLibrary(app, store, { extract, limit, request = fetch }) {
   const { get, all, run, transaction, db } = store
   db.exec(`
@@ -73,15 +76,23 @@ export function registerLibrary(app, store, { extract, limit, request = fetch })
     );
     CREATE INDEX IF NOT EXISTS library_expiry ON library_uploads(stamp);
   `)
+  const columns = all('PRAGMA table_info(library_books)')
+  if (!columns.some((column) => column.name === 'deleted'))
+    db.exec('ALTER TABLE library_books ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0')
   const source = catalog(request)
   const jobs = new Map()
   function clean() {
     run('DELETE FROM library_uploads WHERE stamp<?', Date.now() - 1800000)
+    run('DELETE FROM library_books WHERE deleted>0 AND deleted<?', Date.now() - 30 * day)
     for (const [id, j] of jobs) if (j.until < Date.now()) jobs.delete(id)
   }
   clean()
-  function info(uid, id) {
-    const row = get('SELECT ' + fields + ',reading FROM library_books WHERE uid=? AND id=?', uid, id)
+  function info(uid, id, trashed = false) {
+    const row = get(
+      'SELECT ' + fields + ',reading FROM library_books WHERE uid=? AND id=? AND deleted' + (trashed ? '>0' : '=0'),
+      uid,
+      id,
+    )
     if (!row) fail(404, '私人书库里没有这本书，请刷新书库')
     return { ...row, reading: JSON.parse(row.reading) }
   }
@@ -92,12 +103,16 @@ export function registerLibrary(app, store, { extract, limit, request = fetch })
     if (body.length > 64 * MB) fail(413, '解析后的书籍超过 64 MiB，请分册上传')
     const digest = createHash('sha256').update(body).digest('hex')
     const same = get(
-      'SELECT id FROM library_books WHERE uid=? AND (digest=? OR source=?)',
+      'SELECT id,deleted FROM library_books WHERE uid=? AND (digest=? OR source=?)',
       uid,
       digest,
       origin,
     )
-    if (same) return { created: false, book: info(uid, same.id) }
+    if (same) {
+      if (same.deleted)
+        run('UPDATE library_books SET deleted=0,stamp=? WHERE uid=? AND id=?', Date.now(), uid, same.id)
+      return { created: false, book: info(uid, same.id) }
+    }
     const used = get(
       'SELECT count(*) AS count, coalesce(sum(bytes),0) AS bytes FROM library_books WHERE uid=?',
       uid,
@@ -106,7 +121,7 @@ export function registerLibrary(app, store, { extract, limit, request = fetch })
       fail(413, '私人书库已满，每个账号最多 1,000 本、512 MiB 正文')
     const id = randomUUID()
     run(
-      'INSERT INTO library_books VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      'INSERT INTO library_books(uid,id,title,author,kind,source,digest,body,bytes,chapters,reading,revision,stamp,deleted) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0)',
       uid,
       id,
       b.title,
@@ -127,10 +142,16 @@ export function registerLibrary(app, store, { extract, limit, request = fetch })
     const books = all(
       'SELECT ' +
         fields +
-        ",json_extract(reading,'$.progress') AS progress FROM library_books WHERE uid=? ORDER BY stamp DESC",
+        ",json_extract(reading,'$.progress') AS progress FROM library_books WHERE uid=? AND deleted=0 ORDER BY stamp DESC",
       req.s.uid,
     )
-    res.json({ books, limit: 512 * MB, featured: source.featured() })
+    const trash = all(
+      'SELECT ' +
+        fields +
+        ",json_extract(reading,'$.progress') AS progress FROM library_books WHERE uid=? AND deleted>0 ORDER BY deleted DESC",
+      req.s.uid,
+    )
+    res.json({ books, trash, limit: 512 * MB, featured: source.featured() })
   })
   app.post('/api/library', (req, res) => {
     const { uid } = req.s
@@ -138,7 +159,7 @@ export function registerLibrary(app, store, { extract, limit, request = fetch })
     if (a.action === 'get') return res.json(info(uid, a.id))
     if (a.action === 'body') {
       const row = get(
-        'SELECT substr(body,?,?) AS chunk FROM library_books WHERE uid=? AND id=?',
+        'SELECT substr(body,?,?) AS chunk FROM library_books WHERE uid=? AND id=? AND deleted=0',
         a.part * block + 1,
         block,
         uid,
@@ -196,6 +217,16 @@ export function registerLibrary(app, store, { extract, limit, request = fetch })
           run('DELETE FROM library_uploads WHERE uid=? AND upload=?', uid, a.upload)
           return result
         }
+        if (a.action === 'restore' || a.action === 'purge') {
+          const book = info(uid, a.id, true)
+          if (book.revision !== a.revision) fail(409, '书籍进度有更新，请刷新后重试')
+          if (a.action === 'restore') {
+            run('UPDATE library_books SET deleted=0,stamp=? WHERE uid=? AND id=?', Date.now(), uid, a.id)
+            return info(uid, a.id)
+          }
+          run('DELETE FROM library_books WHERE uid=? AND id=?', uid, a.id)
+          return { ok: true }
+        }
         const book = info(uid, a.id)
         if (a.action === 'progress') {
           checkReading(a.reading, book.chapters)
@@ -211,6 +242,16 @@ export function registerLibrary(app, store, { extract, limit, request = fetch })
           return info(uid, a.id)
         }
         if (book.revision !== a.revision) fail(409, '书籍进度有更新，请刷新后重试')
+        if (a.action === 'trash') {
+          run(
+            'UPDATE library_books SET deleted=?,stamp=? WHERE uid=? AND id=?',
+            Date.now(),
+            Date.now(),
+            uid,
+            a.id,
+          )
+          return { ok: true }
+        }
         run('DELETE FROM library_books WHERE uid=? AND id=?', uid, a.id)
         return { ok: true }
       }),
@@ -229,8 +270,12 @@ export function registerLibrary(app, store, { extract, limit, request = fetch })
       if (j.error) fail(j.error.status || 502, j.error.message)
       return res.json(j.result ? { created: j.result.created, book: info(uid, j.result.id) } : { job: a.job })
     }
-    const prior = get('SELECT id FROM library_books WHERE uid=? AND source=?', uid, a.id)
-    if (prior) return res.json({ created: false, book: info(uid, prior.id) })
+    const prior = get('SELECT id,deleted FROM library_books WHERE uid=? AND source=?', uid, a.id)
+    if (prior) {
+      if (prior.deleted)
+        run('UPDATE library_books SET deleted=0,stamp=? WHERE uid=? AND id=?', Date.now(), uid, prior.id)
+      return res.json({ created: false, book: info(uid, prior.id) })
+    }
     for (const [id, j] of jobs) {
       if (j.uid === uid && !j.result && !j.error) {
         if (j.source === a.id) return res.json({ job: id })

@@ -4,6 +4,48 @@ import { key, makeSnapshot } from '../shared/model.mjs'
 import { applyChange, decodeChange } from '../shared/changes.mjs'
 import { fail } from './db.mjs'
 
+const handoffTtl = 7 * 86400000
+
+function liveHandoff(store, room) {
+  const row = store.get('SELECT * FROM room_handoffs WHERE room=?', room)
+  if (!row) return null
+  if (row.expires <= Date.now()) {
+    store.run('DELETE FROM room_handoffs WHERE room=?', room)
+    return null
+  }
+  return row
+}
+
+export function transferRoom(store, room, from, to) {
+  if (from === to) fail(400, '请选择其他成员接任创建者')
+  if (!store.get('SELECT 1 FROM rooms WHERE id=? AND owner=?', room, from))
+    fail(409, '创建者已变化，请刷新后再试')
+  if (!store.get('SELECT 1 FROM room_members WHERE room=? AND uid=? AND pending=0', room, to))
+    fail(409, '接手者需要先加入这份协作文档')
+  const now = Date.now()
+  store.run('UPDATE rooms SET owner=?,stamp=?,meta=meta+1 WHERE id=?', to, now, room)
+  store.run("UPDATE room_members SET role='editor' WHERE room=? AND uid=?", room, from)
+  store.run("UPDATE room_members SET role='owner',pending=0 WHERE room=? AND uid=?", room, to)
+  store.run('DELETE FROM room_handoffs WHERE room=?', room)
+}
+
+export function preserveOwnedRooms(store, uid) {
+  const rooms = store.all('SELECT id FROM rooms WHERE owner=?', uid)
+  for (const { id } of rooms) {
+    const pending = liveHandoff(store, id)
+    let successor =
+      pending?.to_uid &&
+      store.get('SELECT 1 FROM room_members WHERE room=? AND uid=? AND pending=0', id, pending.to_uid)
+        ? pending.to_uid
+        : store.get(
+            "SELECT uid FROM room_members WHERE room=? AND uid<>? AND pending=0 ORDER BY CASE role WHEN 'editor' THEN 0 WHEN 'commenter' THEN 1 ELSE 2 END, rowid LIMIT 1",
+            id,
+            uid,
+          )?.uid
+    if (successor) transferRoom(store, id, uid, successor)
+  }
+}
+
 const role = z.enum(['editor', 'commenter', 'viewer'])
 const rev = z.number().int().nonnegative()
 const day = z.union([z.literal(''), z.iso.date()])
@@ -46,6 +88,9 @@ const request = z.discriminatedUnion('action', [
   z.object({ action: z.literal('versions'), room: key }),
   z.object({ action: z.literal('readVersion'), room: key, seq: rev }),
   z.object({ action: z.literal('checkpoint'), room: key, seq: rev }),
+  z.object({ action: z.literal('handoff'), room: key, user: key }),
+  z.object({ action: z.literal('cancelHandoff'), room: key }),
+  z.object({ action: z.literal('answerHandoff'), room: key, accept: z.boolean() }),
 ])
 const live = z.object({
   room: key,
@@ -67,7 +112,8 @@ export function registerTeam(app, store, { extract, limit }) {
       'CREATE INDEX IF NOT EXISTS tasks_in_room ON room_tasks(room);' +
       'CREATE TABLE IF NOT EXISTS room_comments(room TEXT REFERENCES rooms(id) ON DELETE CASCADE,id TEXT PRIMARY KEY,author TEXT,quote TEXT,text TEXT,stamp INTEGER,done INTEGER,parent TEXT);' +
       'CREATE INDEX IF NOT EXISTS discussion ON room_comments(room,stamp);' +
-      'CREATE TRIGGER IF NOT EXISTS team_leave AFTER DELETE ON room_members BEGIN UPDATE room_tasks SET assignee=NULL,version=version+1 WHERE room=OLD.room AND assignee=OLD.uid; UPDATE rooms SET meta=meta+1 WHERE id=OLD.room; END;',
+      'CREATE TRIGGER IF NOT EXISTS team_leave AFTER DELETE ON room_members BEGIN UPDATE room_tasks SET assignee=NULL,version=version+1 WHERE room=OLD.room AND assignee=OLD.uid; UPDATE rooms SET meta=meta+1 WHERE id=OLD.room; END;' +
+      'CREATE TABLE IF NOT EXISTS room_handoffs(room TEXT PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,from_uid TEXT NOT NULL,to_uid TEXT NOT NULL,stamp INTEGER NOT NULL,expires INTEGER NOT NULL);',
   )
   const editable = (m) => ['editor', 'owner'].includes(m.role)
   function membership(room, uid, pending = false) {
@@ -95,7 +141,8 @@ export function registerTeam(app, store, { extract, limit }) {
   app.get('/api/team', (req, res) => {
     const { uid } = req.s
     const rooms = all(
-      'SELECT r.id,r.title,r.stamp,r.archived,m.role,m.pending,u.email AS owner,(SELECT count(*) FROM room_members WHERE room=r.id AND pending=0) AS people FROM room_members m JOIN rooms r ON r.id=m.room JOIN users u ON u.id=r.owner WHERE m.uid=? AND (r.archived=0 OR r.owner=?) ORDER BY r.stamp DESC',
+      'SELECT r.id,r.title,r.stamp,r.archived,m.role,m.pending,u.email AS owner,(SELECT count(*) FROM room_members WHERE room=r.id AND pending=0) AS people,h.to_uid AS handoffTo,t.email AS handoffEmail,h.expires AS handoffExpires FROM room_members m JOIN rooms r ON r.id=m.room JOIN users u ON u.id=r.owner LEFT JOIN room_handoffs h ON h.room=r.id AND h.expires>? LEFT JOIN users t ON t.id=h.to_uid WHERE m.uid=? AND (r.archived=0 OR r.owner=?) ORDER BY r.stamp DESC',
+      Date.now(),
       uid,
       uid,
     )
@@ -145,6 +192,38 @@ export function registerTeam(app, store, { extract, limit }) {
       run('UPDATE rooms SET archived=?,stamp=?,meta=meta+1 WHERE id=?', +a.value, now, room)
       return { ok: true }
     }
+    if (a.action === 'handoff') {
+      if (!owner) fail(403, '仅创建者可以移交所有权')
+      if (a.user === uid) fail(400, '请选择其他成员接任创建者')
+      if (!get('SELECT 1 FROM room_members WHERE room=? AND uid=? AND pending=0', room, a.user))
+        fail(400, '请选择已加入的成员')
+      run(
+        'INSERT OR REPLACE INTO room_handoffs VALUES(?,?,?,?,?)',
+        room,
+        uid,
+        a.user,
+        now,
+        now + handoffTtl,
+      )
+      run('UPDATE rooms SET stamp=?,meta=meta+1 WHERE id=?', now, room)
+      return { ok: true }
+    }
+    if (a.action === 'cancelHandoff') {
+      if (!owner) fail(403, '仅创建者可以撤回交接')
+      run('DELETE FROM room_handoffs WHERE room=?', room)
+      run('UPDATE rooms SET stamp=?,meta=meta+1 WHERE id=?', now, room)
+      return { ok: true }
+    }
+    if (a.action === 'answerHandoff') {
+      const pending = liveHandoff(store, room)
+      if (!pending || pending.to_uid !== uid) fail(409, '当前没有待确认的所有权交接')
+      if (a.accept) transferRoom(store, room, pending.from_uid, uid)
+      else {
+        run('DELETE FROM room_handoffs WHERE room=?', room)
+        run('UPDATE rooms SET stamp=?,meta=meta+1 WHERE id=?', now, room)
+      }
+      return { ok: true }
+    }
     if (m.archived) fail(403, '协作文档已归档')
     const moderator = () => {
       if (!owner) fail(403, '仅创建者可以管理成员')
@@ -177,7 +256,11 @@ export function registerTeam(app, store, { extract, limit }) {
       case 'member':
         moderator()
         if (uid === a.user) fail(400, '不可更改创建者权限')
-        if (!a.role) remove(a.user)
+        if (!a.role) {
+          const pending = liveHandoff(store, room)
+          if (pending?.to_uid === a.user) run('DELETE FROM room_handoffs WHERE room=?', room)
+          remove(a.user)
+        }
         else {
           if (!run('UPDATE room_members SET role=? WHERE room=? AND uid=?', a.role, room, a.user).changes)
             fail(404, '成员不存在')
@@ -370,6 +453,14 @@ export function registerTeam(app, store, { extract, limit }) {
         'SELECT c.*,u.email FROM room_comments c LEFT JOIN users u ON u.id=c.author WHERE room=? ORDER BY c.stamp',
         room,
       )
+      const pending = liveHandoff(store, room)
+      out.handoff = pending
+        ? {
+            to: pending.to_uid,
+            email: get('SELECT email FROM users WHERE id=?', pending.to_uid)?.email || '',
+            expires: pending.expires,
+          }
+        : null
     }
     res.json(out)
   })

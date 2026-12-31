@@ -1,24 +1,17 @@
 import { Node } from '@tiptap/core'
-import katex from 'katex'
-
-export function encodeMath(tex: string) {
-  return tex.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-}
-export function decodeMath(text: string) {
-  return text.replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&')
-}
-export function mathMarkup(tex: string, display: 'inline' | 'block') {
-  return '<span data-math="' + display + '">' + encodeMath(tex) + '</span>'
-}
+import { decodeMath, mathMarkup } from './formulaMarkup.ts'
+export { decodeMath, encodeMath, mathMarkup } from './formulaMarkup.ts'
 
 export function paintMath(el: HTMLElement, tex: string, display: boolean) {
   el.classList.toggle('block', display)
   el.dataset.math = display ? 'block' : 'inline'
-  try {
-    el.innerHTML = katex.renderToString(tex, { throwOnError: false, displayMode: display })
-  } catch {
-    el.textContent = tex
-  }
+  void import('katex')
+    .then(({ default: katex }) => {
+      el.innerHTML = katex.renderToString(tex, { throwOnError: false, displayMode: display })
+    })
+    .catch(() => {
+      el.textContent = tex
+    })
 }
 
 export const math = Node.create({

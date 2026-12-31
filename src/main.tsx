@@ -29,7 +29,6 @@ import {
   Maximize2,
   Minimize2,
   ChevronDown,
-  CheckCircle2,
   Bell,
   ImagePlus,
   SendHorizontal,
@@ -62,8 +61,18 @@ import { type EditTask, type ViewDoc, Modal, Empty, SyncStatus, DocRow, Toast, e
 import { backup, chooseFile, imageFile, addPicture } from './files'
 import { readImportedDoc } from './importDoc'
 import { Auth, Settings as Account, Merge } from './account'
-import { Writer, DeleteDialog, Organize } from './editor'
-import { Planner, Reminders, TaskDialog, type TaskEditor, pairs } from './plans'
+import { Reminders, TaskDialog, type TaskEditor, pairs } from './plans'
+import {
+  Writer,
+  Planner,
+  Books,
+  TeamHub,
+  TeamRoom,
+  GlobalSearch,
+  DeleteDialog,
+  Organize,
+  LazyPane,
+} from './lazyViews'
 import { QuickAlarm } from './DateControls'
 import { taskInView, teamTaskInView, reminderTime } from './calendar'
 import { PublicPage } from './share'
@@ -71,15 +80,12 @@ import './style.css'
 import { native, platform } from './native'
 import { Welcome, Templates, Gallery, Overview, useDesign, DesignPanel, Artwork } from './desk'
 import './workspace.css'
-import { Assigned, TeamHub, CreateRoom } from './teamHub'
+import { Assigned, CreateRoom } from './teamHub'
 import { useTeam, type Location as TeamLocation } from './teamClient'
-import { TeamRoom } from './teamRoom'
 import './collaboration.css'
 import './planner.css'
-import { Books } from './books'
 import './surfaces.css'
 import './writing.css'
-import 'katex/dist/katex.min.css'
 import './commandBar.css'
 
 const modifier = platform === 'macOS' || platform === 'iPadOS' || platform === 'iOS' ? '⌘' : 'Ctrl'
@@ -396,6 +402,7 @@ function Workspace() {
     [dialog, D] = useState(''),
     [goal, setGoal] = useState<TaskEditor | null>(null),
     [folderName, N] = useState('')
+  const [bookFocus, setBookFocus] = useState('')
   const [writer, W] = useState<{ draft: Item; focus?: string } | null>(null),
     [menu, M] = useState(''),
     [compact, collapse] = useState(() => localStorage.getItem('cn-sidebar') === 'collapsed')
@@ -645,13 +652,15 @@ function Workspace() {
           {recent.length > 0 && <Templates add={newDoc} more={moreTemplates} />}
         </div>
         <div className="day-block">
-          <Planner
-            key={day}
-            {...{ items: all, open, edit: editPlan }}
-            small
-            date={homeDay}
-            changeDate={changeHomeDay}
-          />
+          <LazyPane>
+            <Planner
+              key={day}
+              {...{ items: all, open, edit: editPlan }}
+              small
+              date={homeDay}
+              changeDate={changeHomeDay}
+            />
+          </LazyPane>
           <Assigned team={team} open={openRoom} compact />
           <Overview
             items={all}
@@ -709,7 +718,11 @@ function Workspace() {
       </div>
     )
   if (room && s.account)
-    return <TeamRoom key={room.id} where={room} account={s.account.id} exit={closeRoom} />
+    return (
+      <LazyPane>
+        <TeamRoom key={room.id} where={room} account={s.account.id} exit={closeRoom} />
+      </LazyPane>
+    )
   return (
     <div className={'app ' + (compact ? 'collapsed ' : '') + (writer ? 'in-editor' : '')}>
       <aside className="side" id="sidebar">
@@ -822,15 +835,17 @@ function Workspace() {
           </button>
         )}
         {show && !show.deleted ? (
-          <Writer
-            key={show.id}
-            item={show}
-            focus={writer?.focus}
-            collaborate={() => D(s.account ? 'team-copy' : 'login')}
-            back={() => W(null)}
-            edit={edit}
-            login={login}
-          />
+          <LazyPane>
+            <Writer
+              key={show.id}
+              item={show}
+              focus={writer?.focus}
+              collaborate={() => D(s.account ? 'team-copy' : 'login')}
+              back={() => W(null)}
+              edit={edit}
+              login={login}
+            />
+          </LazyPane>
         ) : (
           <>
             <header className="topbar">
@@ -890,28 +905,34 @@ function Workspace() {
             </header>
             <main className="workspace-inner">
               {view === '电子书' ? (
-                <Books space={s.space} login={login} />
+                <LazyPane>
+                  <Books space={s.space} login={login} focusId={bookFocus} />
+                </LazyPane>
               ) : view === '今天' ? (
                 today
               ) : view === '协作' ? (
-                <TeamHub
-                  team={team}
-                  account={s.account?.id}
-                  login={login}
-                  create={() => D('team-new')}
-                  open={openRoom}
-                />
+                <LazyPane>
+                  <TeamHub
+                    team={team}
+                    account={s.account?.id}
+                    login={login}
+                    create={() => D('team-new')}
+                    open={openRoom}
+                  />
+                </LazyPane>
               ) : view === '计划' ? (
-                <Planner
-                  team={team}
-                  openRoom={openRoom}
-                  key={day}
-                  {...{ items: all, open, edit: editPlan }}
-                  date={planDay}
-                  changeDate={changePlanDay}
-                  filter={planView}
-                  changeFilter={changePlanView}
-                />
+                <LazyPane>
+                  <Planner
+                    team={team}
+                    openRoom={openRoom}
+                    key={day}
+                    {...{ items: all, open, edit: editPlan }}
+                    date={planDay}
+                    changeDate={changePlanDay}
+                    filter={planView}
+                    changeFilter={changePlanView}
+                  />
+                </LazyPane>
               ) : (
                 <div className="library">
                   <div className="page-title row between">
@@ -1156,7 +1177,22 @@ function Workspace() {
         </Modal>
       )}
       {dialog === 'search' && (
-        <GlobalSearch entries={docs} items={all} open={open} edit={edit} close={() => D('')} />
+        <LazyPane>
+          <GlobalSearch
+            entries={docs}
+            items={all}
+            rooms={team.rooms}
+            space={s.space}
+            open={open}
+            edit={edit}
+            openRoom={(id) => openRoom({ id })}
+            openBook={(id) => {
+              setBookFocus(id)
+              nav('电子书')
+            }}
+            close={() => D('')}
+          />
+        </LazyPane>
       )}
       {(dialog === 'folder' || dialog === 'rename') && (
         <Modal title={dialog === 'folder' ? '新建文件夹' : '管理文件夹'} onClose={() => D('')}>
@@ -1281,100 +1317,18 @@ function Workspace() {
         </Modal>
       )}
       {dialog === 'organize' && organization && (
-        <Organize item={organization} save={(x) => void put(x)} close={() => D('')} />
+        <LazyPane>
+          <Organize item={organization} save={(x) => void put(x)} close={() => D('')} />
+        </LazyPane>
       )}
       {dialog === 'delete' && organization && (
-        <DeleteDialog d={organization} close={() => D('')} finish={() => D('')} />
+        <LazyPane>
+          <DeleteDialog d={organization} close={() => D('')} finish={() => D('')} />
+        </LazyPane>
       )}
       {goal && <TaskDialog initial={goal} close={() => setGoal(null)} />}
       <Reminders open={open} edit={edit} />
     </div>
-  )
-}
-function GlobalSearch({
-  entries,
-  items,
-  open,
-  edit,
-  close,
-}: {
-  entries: Entry[]
-  items: Item[]
-  open: ViewDoc
-  edit: EditTask
-  close: () => void
-}) {
-  const [query, Q] = useState('')
-  const [taskLimit, limitTasks] = useState(6)
-  const [docLimit, limitDocs] = useState(50)
-  const matches = query.trim()
-    ? pairs(items).filter(({ t }) => t.text.toLowerCase().includes(query.trim().toLowerCase()))
-    : []
-  const found = entries.filter(
-    (e) =>
-      !e.item.deleted &&
-      (e.item.title + ' ' + e.item.body + ' ' + e.item.tags.join(' '))
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  )
-  return (
-    <Modal title="搜索" onClose={close} wide className="global-search">
-      <div className="search-input">
-        <Search />
-        <input
-          data-initial-focus
-          aria-label="搜索文档和计划"
-          placeholder="搜索文档、正文、标签或待办…"
-          value={query}
-          onChange={(e) => {
-            Q(e.target.value)
-            limitTasks(6)
-            limitDocs(50)
-          }}
-        />
-      </div>
-      {query.trim() && matches.length > 0 && (
-        <>
-          <p className="hint">计划 · {matches.length}</p>
-          {matches.slice(0, taskLimit).map(({ item, t }) => (
-            <button
-              className="list-action"
-              key={item.id + t.id}
-              onClick={() => {
-                close()
-                edit(item, t)
-              }}
-            >
-              {t.done ? <CheckCircle2 /> : <ListChecks />}
-              <span className="grow">{t.text}</span>
-              <small>{t.date || t.due || '未安排'}</small>
-            </button>
-          ))}
-          {matches.length > taskLimit && (
-            <button className="text-btn" onClick={() => limitTasks(taskLimit + 10)}>
-              更多计划
-              <ChevronRight />
-            </button>
-          )}
-        </>
-      )}
-      <p className="hint">{query ? found.length + ' 篇文档' : '最近编辑'}</p>
-      {found.slice(0, docLimit).map((entry) => (
-        <DocRow key={entry.item.id} {...{ entry, open, query }} />
-      ))}
-      {found.length > docLimit && (
-        <button className="text-btn" onClick={() => limitDocs(docLimit + 50)}>
-          更多文档
-          <ChevronRight />
-        </button>
-      )}
-      {!found.length && !(query.trim() && matches.length) && (
-        <Empty
-          title={query.trim() ? '没有找到相关内容' : '还没有最近编辑的文档'}
-          hint={query.trim() ? '试试其他标题、标签或关键词' : '输入关键词也可以搜索计划'}
-        />
-      )}
-    </Modal>
   )
 }
 function App() {

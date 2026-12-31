@@ -22,6 +22,8 @@ import { DueField } from './DateControls'
 import type { Content } from './teamSync'
 import { roles, canWrite, steps, late, orderWork, type Work, type Session, type Role } from './teamClient'
 import { Progress, WorkIcon } from './teamHub'
+import { TeamHandoff } from './teamHandoff'
+import './bookTrash.css'
 
 function TaskForm({ s, item, close }: { s: Session; item?: Work; close: () => void }) {
   const [text, T] = useState(item?.text || '')
@@ -302,6 +304,7 @@ export function People({ s, exit }: { s: Session; exit: () => void }) {
           </div>
         )
       })}
+      <TeamHandoff s={s} />
       <p className="hint">
         编辑者可以改正文和团队任务。评论者可以回复讨论。只读成员可以查看正文、评论和任务。
       </p>
