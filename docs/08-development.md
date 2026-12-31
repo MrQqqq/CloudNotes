@@ -80,8 +80,9 @@ node --test tests/api.test.mjs tests/calendar.test.mjs tests/plan.test.mjs tests
 | `files.test.mjs` | 3 | 阅读字体偏好、备份预检、带图片 Markdown ZIP 导回 |
 | `ebook.test.mjs` | 6 | 划线持久化、阅读统计汇总、备份含书架、分段续传和听书段落 |
 | `notes.test.mjs` | 4 | 提示块往返、双链解析与反向链接、斜杠指令筛选、速记转文档 |
+| `search.test.mjs` | 3 | 统一搜索分类、笔记协作文档与电子书匹配 |
 
-2.5.0 版共 110 项，包含 iOS、macOS、PWA、ICO 和 Android 图标检查。缺少 `dist/sw.js` 会跳过网页资源验证。缺少 `downloads/CloudNotes.apk` 会跳过包内容核对。没有 `JAVA_HOME` 且上级 `toolchain/` 找不到 JDK 时会跳过 Java 网络验证。源码 ZIP 默认不包含签名和 APK。要完整核对请构建同一版本的 APK 或把与本次构建匹配的发布 APK 放到指定路径。旧 APK 配新 `dist` 会导致资源一致性测试失败。
+2.5.0 版共 127 项，包含 iOS、macOS、PWA、ICO 和 Android 图标检查。缺少 `dist/sw.js` 会跳过网页资源验证。缺少 `downloads/CloudNotes.apk` 会跳过包内容核对。没有 `JAVA_HOME` 且上级 `toolchain/` 找不到 JDK 时会跳过 Java 网络验证。源码 ZIP 默认不包含签名和 APK。要完整核对请构建同一版本的 APK 或把与本次构建匹配的发布 APK 放到指定路径。旧 APK 配新 `dist` 会导致资源一致性测试失败。
 
 ## 4. Android 构建、安装与签名
 
