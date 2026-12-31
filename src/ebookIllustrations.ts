@@ -368,8 +368,17 @@ export function attachChapterHtml(chapters: Chapter[], start: number, html: stri
   for (let i = start; i < chapters.length; i++) chapters[i].html = htmlFromPlain(chapters[i].text)
 }
 
-export function renderChapterHtml(html: string, illustrations: Illustrations = {}) {
-  const clean = sanitizeBookHtml(html).replace(/<img\b([^>]*)>/gi, (full, attrs: string) => {
+export function stripLeadingChapterTitle(html: string, title = '') {
+  const label = title.replace(/\s+/g, ' ').trim()
+  if (!label) return html
+  return html.replace(/^\s*<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>\s*/i, (full, inner: string) => {
+    const text = inner.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim()
+    return text === label ? '' : full
+  })
+}
+
+export function renderChapterHtml(html: string, illustrations: Illustrations = {}, title = '') {
+  const clean = stripLeadingChapterTitle(sanitizeBookHtml(html), title).replace(/<img\b([^>]*)>/gi, (full, attrs: string) => {
     const id = attrs.match(/\bdata-illust\s*=\s*["']([^"']+)["']/)?.[1]
     const src = id ? illustrations[id] : ''
     if (!src || !/^data:image\/(?:jpeg|png|gif|webp);base64,/i.test(src)) return ''
@@ -379,18 +388,30 @@ export function renderChapterHtml(html: string, illustrations: Illustrations = {
   return clean
 }
 
-export function compactChapterText(text: string) {
-  return text.replace(/\n+/g, '')
+const spaceChar = /\s/
+
+function compactCount(text: string, end = text.length) {
+  let compact = 0
+  for (let i = 0; i < text.length && i < end; i++) if (!spaceChar.test(text[i])) compact++
+  return compact
 }
 
-export function mapCompactOffset(chapterText: string, compactOffset: number) {
+function charIndexFromCompact(text: string, compactOffset: number) {
   let compact = 0
-  for (let i = 0; i < chapterText.length; i++) {
-    if (chapterText[i] === '\n') continue
+  for (let i = 0; i < text.length; i++) {
+    if (spaceChar.test(text[i])) continue
     if (compact === compactOffset) return i
     compact++
   }
-  return chapterText.length
+  return text.length
+}
+
+export function compactChapterText(text: string) {
+  return text.replace(/\s+/g, '')
+}
+
+export function mapCompactOffset(chapterText: string, compactOffset: number) {
+  return charIndexFromCompact(chapterText, compactOffset)
 }
 
 export function articleTextOffset(article: HTMLElement, node: Node, offset: number) {
@@ -398,8 +419,8 @@ export function articleTextOffset(article: HTMLElement, node: Node, offset: numb
   let total = 0
   for (let current = walker.nextNode(); current; current = walker.nextNode()) {
     if (current.parentElement?.closest('button')) continue
-    if (current === node) return total + offset
-    total += current.textContent?.length || 0
+    if (current === node) return total + compactCount(current.textContent || '', offset)
+    total += compactCount(current.textContent || '')
   }
   if (node === article) return Math.min(offset, compactChapterText(article.textContent || '').length)
   return total
@@ -416,8 +437,9 @@ export function applyChapterMarks(
   let compact = 0
   for (let current = walker.nextNode() as Text | null; current; current = walker.nextNode() as Text | null) {
     if (!current.length || current.parentElement?.closest('button,mark')) continue
-    nodes.push({ node: current, start: compact, end: compact + current.length })
-    compact += current.length
+    const length = compactCount(current.data)
+    nodes.push({ node: current, start: compact, end: compact + length })
+    compact += length
   }
   const ranges = marks
     .map((mark) => ({
@@ -434,10 +456,10 @@ export function applyChapterMarks(
       const to = Math.min(mark.to, item.end)
       if (to <= from) continue
       const node = item.node
-      const localFrom = from - item.start
-      const localTo = to - item.start
+      const localFrom = charIndexFromCompact(node.data, from - item.start)
+      const localTo = charIndexFromCompact(node.data, to - item.start)
       const selected = node.splitText(localFrom)
-      selected.splitText(localTo - localFrom)
+      selected.splitText(Math.max(0, localTo - localFrom))
       const wrap = document.createElement('mark')
       wrap.className = mark.className
       if (mark.id) wrap.dataset.highlight = mark.id
@@ -448,9 +470,7 @@ export function applyChapterMarks(
 }
 
 function compactIndex(chapterText: string, offset: number) {
-  let compact = 0
-  for (let i = 0; i < chapterText.length && i < offset; i++) if (chapterText[i] !== '\n') compact++
-  return compact
+  return compactCount(chapterText, offset)
 }
 
 export function packLibraryBody(chapters: Chapter[], illustrations?: Illustrations) {

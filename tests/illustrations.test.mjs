@@ -9,6 +9,8 @@ import {
   mergeMarks,
   furtherPoint,
 } from '../src/ebookAutoSync.ts'
+import { articleTextOffset, mapCompactOffset, renderChapterHtml } from '../src/ebookIllustrations.ts'
+import { JSDOM } from 'jsdom'
 import { reminderKind } from '../server/teamReminders.mjs'
 import { runRestoreDrill } from '../scripts/restore-drill.mjs'
 import { launch } from './fixture.mjs'
@@ -51,6 +53,24 @@ test('HTML 书籍保留内嵌 data 图片和段落结构', async () => {
   const novel = await readBook(new File([html], 'sea.html'))
   assert.match(novel.chapters[0].html || '', /<em>很大<\/em>/)
   assert.equal(Object.keys(novel.illustrations || {}).length, 1)
+})
+
+test('插图正文里的空白节点不会让划线偏移到错误文字', () => {
+  const chapterText = '看见灯塔，潮水已经退去。\n把地图放进背包。'
+  const html = renderChapterHtml(
+    ' <h1>出发</h1> <p>看见<strong>灯塔</strong>，潮水已经退去。</p> <blockquote>把地图放进背包。</blockquote> ',
+    {},
+    '出发',
+  )
+  assert.doesNotMatch(html, /<h1>/)
+  const dom = new JSDOM('<article><div class="reader-html">' + html + '</div></article>')
+  globalThis.document = dom.window.document
+  globalThis.NodeFilter = dom.window.NodeFilter
+  const article = dom.window.document.querySelector('article')
+  const strong = article.querySelector('strong').firstChild
+  const compact = articleTextOffset(article, strong, 0)
+  const start = mapCompactOffset(chapterText, compact)
+  assert.equal(chapterText.slice(start, start + 2), '灯塔')
 })
 
 test('阅读进度按更远位置、较高进度和书签并集合并', () => {

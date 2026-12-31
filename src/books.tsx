@@ -777,7 +777,7 @@ function Reader({
   const { highlights, reload: reloadHighlights } = useBookHighlights(space, book.id)
   const [speaking, setSpeaking] = useState<number>()
   useReadingClock(space, book.id, state.progress, true)
-  const formatted = chapter.html ? renderChapterHtml(chapter.html, illustrations) : ''
+  const formatted = chapter.html ? renderChapterHtml(chapter.html, illustrations, chapter.title) : ''
   const paragraphs = useMemo(
     () => (formatted ? null : renderChapterText(chapter.text, highlights, point.index, point.hit, speaking)),
     [chapter, formatted, highlights, point.hit, point.index, speaking],
