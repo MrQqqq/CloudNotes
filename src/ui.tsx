@@ -1,17 +1,4 @@
-import {
-  memo,
-  useEffect,
-  useLayoutEffect,
-  useState,
-  useRef,
-  type ReactNode,
-  type FormEvent,
-  type Ref,
-  type ClipboardEvent,
-  type KeyboardEvent,
-  type MouseEvent,
-  type RefObject,
-} from 'react'
+import { memo, useEffect, useState, useRef, type ReactNode, type FormEvent, type Ref } from 'react'
 import {
   ArrowUpRight,
   X,
@@ -29,7 +16,7 @@ import {
   NotebookPen,
 } from 'lucide-react'
 import { documentBody } from './document'
-import { editSpan, livePreviewLine, sourceLines } from './writing'
+import { openBody } from './writing'
 import { paintMath } from './formula'
 import { overdue } from './calendar'
 import {
@@ -51,7 +38,7 @@ import {
 export type EditTask = (item: Item, t: Task, fresh?: boolean, proposedBody?: string) => void
 export type ViewDoc = (id: string, task?: string) => void
 export const errorMsg = (e: unknown) => notify(e instanceof Error ? e.message : '操作未完成')
-// Both editors keep single-line title data. A grid mirror wraps long titles even in older WebKit.
+// Personal and team documents keep single-line title data. A grid mirror wraps long titles even in older WebKit.
 export function DocumentTitle({
   value,
   change,
@@ -231,19 +218,13 @@ export function SyncStatus({ login }: { login: () => void }) {
     <button
       aria-label={label}
       className={'sync ' + (s.storageError || s.expired || s.offline || s.error ? 'warning' : '')}
-      title={
-        s.error || (!s.account ? '本机保存，登录后可跨端同步' : s.last ? '最近同步 ' + when(s.last) : label)
-      }
+      title={s.error || (!s.account ? '本机保存，登录后可跨端同步' : s.last ? '最近同步 ' + when(s.last) : label)}
       onClick={async () => {
         if (!s.account || s.expired) return login()
         await sync()
         notify(
           current().error ||
-            (current().offline
-              ? '等待联网后同步'
-              : current().last
-                ? '最近同步 ' + when(current().last)
-                : '正在同步'),
+            (current().offline ? '等待联网后同步' : current().last ? '最近同步 ' + when(current().last) : '正在同步'),
         )
       }}
     >
@@ -253,332 +234,13 @@ export function SyncStatus({ login }: { login: () => void }) {
   )
 }
 export const Preview = memo(function Preview({ body, assets }: { body: string; assets: Item['assets'] }) {
-  const box = documentBody(body, assets)
+  const box = documentBody(openBody(body), assets)
   box.querySelectorAll<HTMLElement>('[data-math]').forEach((el) => {
     paintMath(el, el.textContent || '', el.dataset.math === 'block')
   })
   return <div className="prose preview" dangerouslySetInnerHTML={{ __html: box.innerHTML }} />
 })
 
-// One source editor. Lines outside the caret render in place; click a rendered line to see its source again.
-function LiveLines({
-  body,
-  lines,
-  assets,
-  onGap,
-  onBlock,
-}: {
-  body: string
-  lines: { start: number; end: number }[]
-  assets: Item['assets']
-  onGap: (cursor: number) => void
-  onBlock: (event: MouseEvent<HTMLElement>, source: string, origin: number) => void
-}) {
-  const nodes: ReactNode[] = []
-  let chunk: { start: number; end: number }[] = []
-  const flush = () => {
-    if (!chunk.length) return
-    const origin = chunk[0].start
-    const source = chunk.map((line) => body.slice(line.start, line.end)).join('\n')
-    nodes.push(
-      <div
-        key={origin}
-        className="live-doc"
-        onMouseDown={(event) => {
-          if (event.button !== 0) return
-          event.preventDefault()
-          onBlock(event, source, origin)
-        }}
-      >
-        <Preview body={source} assets={assets} />
-      </div>,
-    )
-    chunk = []
-  }
-  for (const line of lines) {
-    if (line.start === line.end) {
-      flush()
-      nodes.push(
-        <div
-          key={'gap-' + line.start}
-          className="live-break"
-          onMouseDown={(event) => {
-            if (event.button !== 0) return
-            event.preventDefault()
-            onGap(line.start)
-          }}
-        />,
-      )
-    } else chunk.push(line)
-  }
-  flush()
-  return <>{nodes}</>
-}
-export function MarkdownField({
-  body,
-  assets,
-  field,
-  live = true,
-  className = '',
-  title,
-  onTitle,
-  onChange,
-  onBlur,
-  onPaste,
-  onScroll,
-  onSelect,
-  placeholder,
-  label,
-  maxLength,
-  base,
-  place,
-}: {
-  body: string
-  assets: Item['assets']
-  field: RefObject<HTMLTextAreaElement | null>
-  live?: boolean
-  className?: string
-  title?: string
-  onTitle?: (title: string) => void
-  label: string
-  placeholder?: string
-  maxLength?: number
-  onChange: (value: string, cursor: number) => void
-  onBlur?: () => void
-  onPaste?: (event: ClipboardEvent<HTMLTextAreaElement>) => void
-  onScroll?: () => void
-  onSelect?: (cursor: number) => void
-  base?: RefObject<number>
-  place?: RefObject<((start: number, end?: number) => void) | null>
-}) {
-  const [sel, setSel] = useState({ start: body.length, end: body.length })
-  const [reveal, setReveal] = useState(false)
-  const [draft, setDraft] = useState<string | null>(null)
-  const pending = useRef<{ start: number; end: number } | null>(null)
-  const keepSource = useRef(false)
-  const composing = useRef(false)
-  const bodyRef = useRef(body)
-  const spanRef = useRef({ start: 0, end: body.length })
-  const anchorRef = useRef(body.length)
-  bodyRef.current = body
-  const from = Math.max(0, Math.min(sel.start, body.length))
-  const to = Math.max(0, Math.min(sel.end, body.length))
-  const span = live ? editSpan(body, from, to) : { start: 0, end: body.length }
-  spanRef.current = span
-  if (base) base.current = live ? span.start : 0
-  const shown = body.slice(span.start, span.end)
-  const fancy = live && !reveal && livePreviewLine(shown)
-  const lines = live ? sourceLines(body) : []
-  const beforeLines = lines.filter((line) => line.start < span.start)
-  const afterLines = lines.filter((line) => line.start > span.end)
-  const limit = maxLength == null ? undefined : Math.max(0, maxLength - (body.length - shown.length))
-  const putSel = (start: number, end: number) => {
-    setSel((cur) => (cur.start === start && cur.end === end ? cur : { start, end }))
-  }
-  const showSource = (cursor: number, end = cursor) => {
-    const next = editSpan(bodyRef.current, cursor, end).start
-    keepSource.current = next !== spanRef.current.start
-    pending.current = { start: cursor, end }
-    anchorRef.current = cursor
-    putSel(cursor, end)
-    setReveal(true)
-  }
-  const commit = (value: string, localStart: number, localEnd: number) => {
-    const { start, end } = spanRef.current
-    const next = bodyRef.current.slice(0, start) + value + bodyRef.current.slice(end)
-    const cursor = start + localStart
-    const cursorEnd = start + localEnd
-    pending.current = { start: cursor, end: cursorEnd }
-    anchorRef.current = cursor
-    putSel(cursor, cursorEnd)
-    onChange(next, cursor)
-  }
-  useEffect(() => {
-    if (!place) return
-    place.current = (start: number, end = start) => {
-      if (!live) {
-        const input = field.current
-        if (!input) return
-        input.focus()
-        input.setSelectionRange(start, end)
-        return
-      }
-      showSource(start, end)
-    }
-    return () => {
-      if (place) place.current = null
-    }
-  }, [live, field, place])
-  useLayoutEffect(() => {
-    if (!live) return
-    if (keepSource.current) {
-      keepSource.current = false
-      setReveal(true)
-    } else setReveal(false)
-  }, [live, span.start])
-  useLayoutEffect(() => {
-    const input = field.current
-    if (!input || !live || composing.current) return
-    const mark = pending.current
-    if (!mark) return
-    pending.current = null
-    input.focus()
-    const origin = span.start
-    const a = mark.start - origin
-    const b = mark.end - origin
-    input.setSelectionRange(Math.min(a, b), Math.max(a, b), a > b ? 'backward' : 'forward')
-  })
-  const onDraftKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (composing.current || event.nativeEvent.isComposing || event.key === 'Process') return
-    const input = event.currentTarget
-    const localStart = input.selectionStart
-    const localEnd = input.selectionEnd
-    if (localStart !== localEnd) return
-    const source = bodyRef.current
-    const { start, end } = spanRef.current
-    const rows = sourceLines(source)
-    const index = rows.findIndex((line) => line.start === start)
-    const atFirst = !input.value.slice(0, localStart).includes('\n')
-    const atLast = !input.value.slice(localEnd).includes('\n')
-    const jump = (next: number) => {
-      event.preventDefault()
-      const anchor = event.shiftKey ? anchorRef.current : next
-      if (!event.shiftKey) anchorRef.current = next
-      pending.current = { start: anchor, end: next }
-      putSel(anchor, next)
-    }
-    if (event.key === 'ArrowUp' && atFirst && index > 0) {
-      const prev = rows[index - 1]
-      jump(prev.start + Math.min(localStart, prev.end - prev.start))
-    } else if (event.key === 'ArrowDown' && atLast && index >= 0 && index < rows.length - 1) {
-      const next = rows[index + 1]
-      const column = localStart - (input.value.lastIndexOf('\n') + 1)
-      jump(next.start + Math.min(Math.max(column, 0), next.end - next.start))
-    } else if (event.key === 'ArrowLeft' && atFirst && localStart === 0 && index > 0) jump(rows[index - 1].end)
-    else if (event.key === 'ArrowRight' && atLast && localEnd === input.value.length && index >= 0 && index < rows.length - 1)
-      jump(rows[index + 1].start)
-    else if (event.key === 'Backspace' && atFirst && localStart === 0 && start > 0) {
-      event.preventDefault()
-      const next = source.slice(0, start - 1) + source.slice(start)
-      pending.current = { start: start - 1, end: start - 1 }
-      anchorRef.current = start - 1
-      putSel(start - 1, start - 1)
-      onChange(next, start - 1)
-    } else if ((event.key === 'Delete' || event.key === 'Del') && atLast && localEnd === input.value.length && end < source.length) {
-      event.preventDefault()
-      const cursor = start + localEnd
-      const next = source.slice(0, end) + source.slice(end + 1)
-      pending.current = { start: cursor, end: cursor }
-      anchorRef.current = cursor
-      putSel(cursor, cursor)
-      onChange(next, cursor)
-    }
-  }
-  const openRendered = (event: MouseEvent<HTMLElement>, source: string, origin: number) => {
-    const root = event.currentTarget
-    const hit = (event.target as HTMLElement).closest('h1,h2,h3,h4,h5,h6,p,li,pre,blockquote,hr')
-    if (!hit || !root.contains(hit)) return
-    const blocks = [...root.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,pre,blockquote,hr')]
-    const index = blocks.indexOf(hit)
-    let seen = 0
-    let offset = 0
-    for (const line of source.split('\n')) {
-      if (line.trim()) {
-        if (seen === index) {
-          const rect = hit.getBoundingClientRect()
-          const ratio = rect.width > 0 ? (event.clientX - rect.left) / rect.width : 1
-          const column = Math.max(0, Math.min(line.length, Math.round(ratio * line.length)))
-          showSource(origin + offset + column)
-          return
-        }
-        seen++
-      }
-      offset += line.length + 1
-    }
-  }
-  return (
-    <div className="markdown-stage live-sheet">
-      {onTitle && (
-        <DocumentTitle
-          label="文档标题"
-          value={title || ''}
-          change={onTitle}
-          down={() => field.current?.focus()}
-        />
-      )}
-      {!live ? (
-        <textarea
-          ref={field}
-          aria-label={label}
-          className={className}
-          value={body}
-          spellCheck={false}
-          placeholder={placeholder}
-          maxLength={maxLength}
-          onScroll={onScroll}
-          onSelect={(event) => onSelect?.(event.currentTarget.selectionStart)}
-          onChange={(event) => onChange(event.target.value, event.target.selectionStart)}
-          onBlur={onBlur}
-          onPaste={onPaste}
-        />
-      ) : (
-        <>
-          <LiveLines body={body} lines={beforeLines} assets={assets} onGap={showSource} onBlock={openRendered} />
-          <div className={fancy ? 'live-row is-view' : 'live-row'}>
-            {fancy && (
-              <div className="live-row-view">
-                <Preview body={shown} assets={assets} />
-              </div>
-            )}
-            <textarea
-              ref={field}
-              aria-label={label}
-              className={className + ' live-draft'}
-              value={draft ?? shown}
-              style={fancy ? undefined : { height: `calc(${Math.max(1, (draft ?? shown).split('\n').length)} * 1.85em)` }}
-              spellCheck={false}
-              placeholder={body ? undefined : placeholder}
-              maxLength={limit}
-              onScroll={onScroll}
-              onBlur={onBlur}
-              onPaste={onPaste}
-              onKeyDown={onDraftKey}
-              onMouseDown={() => {
-                if (fancy) setReveal(true)
-              }}
-              onCompositionStart={() => {
-                composing.current = true
-                setDraft(field.current?.value ?? shown)
-              }}
-              onCompositionEnd={(event) => {
-                composing.current = false
-                setDraft(null)
-                commit(event.currentTarget.value, event.currentTarget.selectionStart, event.currentTarget.selectionEnd)
-              }}
-              onSelect={(event) => {
-                if (composing.current) return
-                const start = span.start + event.currentTarget.selectionStart
-                const end = span.start + event.currentTarget.selectionEnd
-                if (event.currentTarget.selectionStart === event.currentTarget.selectionEnd) anchorRef.current = start
-                putSel(start, end)
-                onSelect?.(start)
-              }}
-              onChange={(event) => {
-                if (composing.current) {
-                  setDraft(event.target.value)
-                  return
-                }
-                setDraft(null)
-                commit(event.target.value, event.target.selectionStart, event.target.selectionEnd)
-              }}
-            />
-          </div>
-          <LiveLines body={body} lines={afterLines} assets={assets} onGap={showSource} onBlock={openRendered} />
-        </>
-      )}
-    </div>
-  )
-}
 export function Empty({ title, hint, children }: { title: string; hint?: string; children?: ReactNode }) {
   return (
     <div className="empty">
@@ -667,13 +329,7 @@ export function TaskRow({
   const label = (day: string) => (day.slice(0, 4) === today.slice(0, 4) ? day.slice(5) : day)
   return (
     <div className={'task-row ' + (t.done ? 'done' : '')}>
-      <button
-        role="checkbox"
-        aria-label={'完成 ' + t.text}
-        aria-checked={t.done}
-        className="tick"
-        onClick={toggle}
-      >
+      <button role="checkbox" aria-label={'完成 ' + t.text} aria-checked={t.done} className="tick" onClick={toggle}>
         <span>{t.done && <Check size={13} />}</span>
       </button>
       <div className="grow">

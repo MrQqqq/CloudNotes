@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { useState, useMemo, useEffect, useRef, type ReactNode } from 'react'
 import type { Editor } from '@tiptap/core'
 import { useEditorState } from '@tiptap/react'
 import {
@@ -79,7 +79,7 @@ import {
 } from './typesetting'
 import { headings as countHeadings } from './writing'
 import { findText, replaceHits, inks, inkColor, inkToken, type Ink } from './writing'
-import { mathMarkup, paintMath } from './formula'
+import { paintMath } from './formula'
 import { applyTableBatch } from './tableOps'
 
 export function ToolStrip({ children, label }: { children: ReactNode; label: string }) {
@@ -99,12 +99,7 @@ export function ToolStrip({ children, label }: { children: ReactNode; label: str
   const title = expanded ? '收起工具栏' : '展开全部工具'
   return (
     <>
-      <div
-        className={'tool-scroll' + (expanded ? ' wrapped-tools' : '')}
-        role="group"
-        aria-label={label}
-        ref={element}
-      >
+      <div className={'tool-scroll' + (expanded ? ' wrapped-tools' : '')} role="group" aria-label={label} ref={element}>
         {children}
       </div>
       {(expanded || overflows) && (
@@ -123,8 +118,13 @@ export function ToolStrip({ children, label }: { children: ReactNode; label: str
   )
 }
 
-type Insert = (before: string, after?: string, placeholder?: string, replace?: boolean) => void
-const colors: Record<Ink, string> = { ocean: '蓝色', leaf: '绿色', plum: '紫色', rose: '红色', amber: '橙色' }
+const colors: Record<Ink, string> = {
+  ocean: '蓝色',
+  leaf: '绿色',
+  plum: '紫色',
+  rose: '红色',
+  amber: '橙色',
+}
 const recentInkKey = 'cn-inks'
 const recentInkLimit = 8
 
@@ -181,8 +181,11 @@ function InkDialog({
     onPick(token)
   }
   const pickScreen = async () => {
-    const Dropper = (window as Window & { EyeDropper?: new () => { open: () => Promise<{ sRGBHex: string }> } })
-      .EyeDropper
+    const Dropper = (
+      window as Window & {
+        EyeDropper?: new () => { open: () => Promise<{ sRGBHex: string }> }
+      }
+    ).EyeDropper
     if (!Dropper) {
       notify('当前浏览器不能从屏幕取色，请使用选色盘')
       return
@@ -290,15 +293,28 @@ function MathDialog({
           />
         </label>
         <div className="row">
-          <button type="button" className={block ? 'soft' : 'primary'} aria-pressed={!block} onClick={() => setBlock(false)}>
+          <button
+            type="button"
+            className={block ? 'soft' : 'primary'}
+            aria-pressed={!block}
+            onClick={() => setBlock(false)}
+          >
             行内
           </button>
-          <button type="button" className={block ? 'primary' : 'soft'} aria-pressed={block} onClick={() => setBlock(true)}>
+          <button
+            type="button"
+            className={block ? 'primary' : 'soft'}
+            aria-pressed={block}
+            onClick={() => setBlock(true)}
+          >
             独占一行
           </button>
         </div>
         <div className="math-preview" ref={preview} />
-        <small>使用 LaTeX 书写，例如 \frac{'{a}'}{'{b}'} 或 E = mc^2。</small>
+        <small>
+          使用 LaTeX 书写，例如 \frac{'{a}'}
+          {'{b}'} 或 E = mc^2。
+        </small>
         <button
           className="primary"
           disabled={!value.trim()}
@@ -314,8 +330,6 @@ const levels = ['正文', '一级标题', '二级标题', '三级标题', '四�
 const spacingOptions = [0, 10, 12, 15, 18, 20, 25, 30]
 type ToolProps = {
   editor: Editor | null
-  raw?: RefObject<HTMLTextAreaElement | null>
-  insert?: Insert
   find: () => void
   photo?: () => void
   file: Command[]
@@ -325,83 +339,64 @@ type ToolProps = {
   team?: boolean
   source: string
 }
-const command = (
-  name: string,
-  icon: typeof Bold,
-  run: () => unknown,
-  more: Partial<Command> = {},
-): Command => ({ name, icon, run, ...more })
-const group = (commands: Command[], label?: string, compact?: boolean) => ({ commands, label, compact })
+const command = (name: string, icon: typeof Bold, run: () => unknown, more: Partial<Command> = {}): Command => ({
+  name,
+  icon,
+  run,
+  ...more,
+})
+const group = (commands: Command[], label?: string, compact?: boolean) => ({
+  commands,
+  label,
+  compact,
+})
 function spacingName(value: number) {
   return value ? value / 10 + ' 倍' : '默认行距'
 }
 
-export function EditorTools({
-  editor: rich,
-  insert,
-  raw,
-  find,
-  photo,
-  file,
-  view,
-  extras,
-  children,
-  team,
-  source,
-}: ToolProps) {
+export function EditorTools({ editor: rich, find, photo, file, view, extras, children, team, source }: ToolProps) {
   const [dialog, show] = useState('')
   const [rows, R] = useState(3),
     [cols, C] = useState(2)
   const [brush, copy] = useState<{ name: string; attrs: Record<string, unknown> }[] | null>(null)
-  const [font, setFont] = useState<{ face: Face; size: number }>({ face: 'auto', size: 0 })
+  const [font, setFont] = useState<{ face: Face; size: number }>({
+    face: 'auto',
+    size: 0,
+  })
   const [link, L] = useState(''),
     [label, K] = useState('')
-  const md = !!insert
   const editor = rich
-  useEditorState({ editor, selector: ({ transactionNumber }) => transactionNumber })
-  const active = (name: string) => !md && !!editor?.isActive(name)
+  useEditorState({
+    editor,
+    selector: ({ transactionNumber }) => transactionNumber,
+  })
+  const active = (name: string) => !!editor?.isActive(name)
   const getSelection = () => {
-    if (insert) {
-      const field = raw?.current
-      return field?.value.substring(field.selectionStart, field.selectionEnd) || ''
-    }
     if (!editor) return ''
     const { from, to } = editor.state.selection
     return editor.state.doc.textBetween(from, to, '\n')
   }
   const localUndo = !team
-  const displayFont = readFont(editor?.getAttributes('typography').font) || { face: 'auto' as const, size: 0 }
-  const selected = !md && editor ? selectedLayout(editor) : undefined
+  const displayFont = readFont(editor?.getAttributes('typography').font) || {
+    face: 'auto' as const,
+    size: 0,
+  }
+  const selected = editor ? selectedLayout(editor) : undefined
   const layout = selected?.layout || defaultLayout
   const layoutAvailable = !!selected
   const setLayout = (patch: Partial<Layout>, step = 0) => {
     if (editor) changeLayout(editor, patch, step)
   }
-  const titleLevel = md ? 0 : editor?.getAttributes('heading').level || 0
+  const titleLevel = editor?.getAttributes('heading').level || 0
   const setLevel = (level: number) => {
-    if (insert) {
-      const field = raw?.current
-      if (!field) return
-      const start = field.value.lastIndexOf('\n', field.selectionStart - 1) + 1
-      const end = field.value.indexOf('\n', Math.max(field.selectionStart, field.selectionEnd - 1))
-      field.setSelectionRange(start, end < 0 ? field.value.length : end)
-      const lines = getSelection()
-        .split('\n')
-        .map(
-          (line) =>
-            (level ? '#'.repeat(level) + ' ' : '') +
-            (line.replace(/^ {0,3}#{1,6}[ \t]+/, '') || (level ? '标题' : '')),
-        )
-      insert(lines.join('\n'), '', '', true)
-    } else if (editor) {
-      if (level)
-        editor
-          .chain()
-          .focus()
-          .setHeading({ level: level as 1 | 2 | 3 | 4 | 5 | 6 })
-          .run()
-      else editor.chain().focus().setParagraph().run()
-    }
+    if (!editor) return
+    if (level)
+      editor
+        .chain()
+        .focus()
+        .setHeading({ level: level as 1 | 2 | 3 | 4 | 5 | 6 })
+        .run()
+    else editor.chain().focus().setParagraph().run()
   }
   const paint = () => {
     if (!editor) return
@@ -421,48 +416,26 @@ export function EditorTools({
     }
   }
   function text(value: string) {
-    if (insert) insert(value, '', '', true)
-    else editor?.chain().focus().insertContent({ type: 'text', text: value }).run()
+    editor?.chain().focus().insertContent({ type: 'text', text: value }).run()
   }
-  const mark = (
-    name: string,
-    icon: typeof Bold,
-    type: string,
-    before: string,
-    after = before,
-    shortcut?: string,
-  ) =>
-    command(
-      name,
-      icon,
-      () => (insert ? insert(before, after, name) : editor?.chain().focus().toggleMark(type).run()),
-      { active: active(type), shortcut: md ? undefined : shortcut },
-    )
+  const mark = (name: string, icon: typeof Bold, type: string, _before: string, _after = _before, shortcut?: string) =>
+    command(name, icon, () => editor?.chain().focus().toggleMark(type).run(), {
+      active: active(type),
+      shortcut,
+    })
   const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+'
-  const undo = command(
-    '撤销',
-    Undo2,
-    () => (md ? (raw?.current?.focus(), document.execCommand('undo')) : editor?.chain().focus().undo().run()),
-    { shortcut: mod + 'Z', disabled: team || (!md && !editor?.can().undo()) },
-  )
-  const redo = command(
-    '重做',
-    Redo2,
-    () => (md ? (raw?.current?.focus(), document.execCommand('redo')) : editor?.chain().focus().redo().run()),
-    { shortcut: mod + '⇧Z', disabled: team || (!md && !editor?.can().redo()) },
-  )
-  const all = command(
-    '全选正文',
-    TextSelect,
-    () => {
-      if (md) {
-        raw?.current?.focus()
-        raw?.current?.select()
-      } else editor?.chain().focus().selectAll().run()
-    },
-    { shortcut: mod + 'A' },
-  )
-  const search = command('查找与替换', Search, find, { shortcut: team ? undefined : mod + 'F' })
+  const undo = command('撤销', Undo2, () => editor?.chain().focus().undo().run(), {
+    shortcut: mod + 'Z',
+    disabled: team || !editor?.can().undo(),
+  })
+  const redo = command('重做', Redo2, () => editor?.chain().focus().redo().run(), {
+    shortcut: mod + '⇧Z',
+    disabled: team || !editor?.can().redo(),
+  })
+  const all = command('全选正文', TextSelect, () => editor?.chain().focus().selectAll().run(), { shortcut: mod + 'A' })
+  const search = command('查找与替换', Search, find, {
+    shortcut: team ? undefined : mod + 'F',
+  })
   const plainText = () => plainDocument(documentBlocks(documentBody(source, {})))
   const copyText = (markdown: boolean) =>
     command(markdown ? '复制 Markdown' : '复制纯文本', markdown ? FileCode2 : Copy, async () => {
@@ -482,7 +455,9 @@ export function EditorTools({
     mark('删除线', Strikethrough, 'strike', '~~'),
   ]
   const high = mark('高亮', Highlighter, 'mark', '<mark>', '</mark>')
-  const color = command('文字颜色', Palette, () => show('color'), { active: active('ink') })
+  const color = command('文字颜色', Palette, () => show('color'), {
+    active: active('ink'),
+  })
   const typography = command(
     '字体与字号',
     Type,
@@ -490,7 +465,9 @@ export function EditorTools({
       setFont(displayFont)
       show('font')
     },
-    { value: faces[displayFont.face].label + (displayFont.size ? ' · ' + displayFont.size + ' px' : '') },
+    {
+      value: faces[displayFont.face].label + (displayFont.size ? ' · ' + displayFont.size + ' px' : ''),
+    },
   )
   const paintStyle = command(brush ? '应用格式刷' : '格式刷', PaintRoller, paint, { active: !!brush })
   const clear = command('清除格式', Eraser, () =>
@@ -499,44 +476,28 @@ export function EditorTools({
   const sub = mark('下标', Subscript, 'sub', '<sub>', '</sub>'),
     sup = mark('上标', Superscript, 'sup', '<sup>', '</sup>')
   const inline = mark('行内代码', Code, 'code', '\x60')
-  const code = command(
-    '代码块',
-    Code2,
-    () =>
-      insert
-        ? insert('\x60\x60\x60\n', '\n\x60\x60\x60', '代码')
-        : editor?.chain().focus().toggleCodeBlock().run(),
-    { active: active('codeBlock') },
-  )
-  const check = command(
-    '清单',
-    ListChecks,
-    () => (insert ? insert('- [ ] ', '', '清单项') : editor?.chain().focus().toggleTaskList().run()),
-    { active: active('taskList') },
-  )
-  const bullet = command(
-    '无序列表',
-    List,
-    () => (insert ? insert('- ') : editor?.chain().focus().toggleBulletList().run()),
-    { active: active('bulletList') },
-  )
-  const ordered = command(
-    '有序列表',
-    ListOrdered,
-    () => (insert ? insert('1. ') : editor?.chain().focus().toggleOrderedList().run()),
-    { active: active('orderedList') },
-  )
-  const quote = command(
-    '引用',
-    Quote,
-    () => (insert ? insert('> ') : editor?.chain().focus().toggleBlockquote().run()),
-    { active: active('blockquote') },
-  )
-  const rule = command('分隔线', Minus, () =>
-    insert ? insert('\n\n---\n\n') : editor?.chain().focus().setHorizontalRule().run(),
-  )
-  const table = command('插入表格', Table, () => show('table'), { disabled: active('table') })
-  const formula = command('插入数学公式', Sigma, () => show('math'), { active: active('math') })
+  const code = command('代码块', Code2, () => editor?.chain().focus().toggleCodeBlock().run(), {
+    active: active('codeBlock'),
+  })
+  const check = command('清单', ListChecks, () => editor?.chain().focus().toggleTaskList().run(), {
+    active: active('taskList'),
+  })
+  const bullet = command('无序列表', List, () => editor?.chain().focus().toggleBulletList().run(), {
+    active: active('bulletList'),
+  })
+  const ordered = command('有序列表', ListOrdered, () => editor?.chain().focus().toggleOrderedList().run(), {
+    active: active('orderedList'),
+  })
+  const quote = command('引用', Quote, () => editor?.chain().focus().toggleBlockquote().run(), {
+    active: active('blockquote'),
+  })
+  const rule = command('分隔线', Minus, () => editor?.chain().focus().setHorizontalRule().run())
+  const table = command('插入表格', Table, () => show('table'), {
+    disabled: active('table'),
+  })
+  const formula = command('插入数学公式', Sigma, () => show('math'), {
+    active: active('math'),
+  })
   const photoTools = photo ? [command('插入图片', ImagePlus, photo)] : []
   const linkAction = command(
     '插入链接',
@@ -544,7 +505,7 @@ export function EditorTools({
     () => {
       if (active('link') && editor?.state.selection.empty) editor.commands.extendMarkRange('link')
       K(getSelection())
-      L((!md && editor?.getAttributes('link').href) || 'https://')
+      L(editor?.getAttributes('link').href || 'https://')
       show('link')
     },
     { active: active('link') },
@@ -556,18 +517,27 @@ export function EditorTools({
     { disabled: !active('link') },
   )
   const date = command('当前日期', CalendarDays, () =>
-    text(new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' })),
+    text(
+      new Date().toLocaleDateString('zh-CN', {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric',
+      }),
+    ),
   )
   const time = command('当前时间', Clock, () =>
-    text(new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })),
+    text(
+      new Date().toLocaleTimeString('zh-CN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      }),
+    ),
   )
   const headings = levels.map((label, i) =>
-    command(
-      label,
-      [Pilcrow, Heading1, Heading2, Heading3, Heading4, Heading5, Heading6][i],
-      () => setLevel(i),
-      { active: !md && titleLevel === i },
-    ),
+    command(label, [Pilcrow, Heading1, Heading2, Heading3, Heading4, Heading5, Heading6][i], () => setLevel(i), {
+      active: titleLevel === i,
+    }),
   )
   const alignment = alignments.map((align, i) =>
     command(
@@ -592,7 +562,7 @@ export function EditorTools({
   })
   const stats = command('字数统计', ChartNoAxesColumn, () => show('stats'))
   const shortcuts = command('键盘快捷键', Keyboard, () => show('keys'))
-  const tabOps = editor && !md ? tableCommands(editor) : []
+  const tabOps = editor ? tableCommands(editor) : []
   const history = localUndo ? [undo, redo] : []
   const menus: Menu[] = [
     { name: '文件', groups: [group(file)] },
@@ -603,7 +573,7 @@ export function EditorTools({
     {
       name: '插入',
       groups: [
-        group([...photoTools, linkAction, formula, ...(!md ? [removeLink] : []), table]),
+        group([...photoTools, linkAction, formula, removeLink, table]),
         group([check, quote, rule, code]),
         group([date, time]),
       ],
@@ -614,13 +584,14 @@ export function EditorTools({
         group(basic, '文字样式', true),
         group([typography, color, high]),
         group([sup, sub, inline]),
-        ...(!md ? [group([paintStyle, clear])] : []),
+        group([paintStyle, clear]),
       ],
     },
     {
       name: '段落',
       groups: [
-        ...(!md ? [group(alignment, '对齐方式', true), group([spacing, increase, decrease])] : []),
+        group(alignment, '对齐方式', true),
+        group([spacing, increase, decrease]),
         group(headings, '段落样式'),
         group([bullet, ordered, check, quote]),
       ],
@@ -629,15 +600,14 @@ export function EditorTools({
       name: '表格',
       groups: [
         group([table]),
-        ...(!md
-          ? [
-              group(tabOps.slice(0, 4), active('table') ? '插入行列' : '请先将光标放入表格'),
-              group(tabOps.slice(4)),
-            ]
-          : []),
+        group(tabOps.slice(0, 4), active('table') ? '插入行列' : '请先将光标放入表格'),
+        group(tabOps.slice(4)),
       ],
     },
-    { name: '工具', groups: [group([search, stats]), group(extras), group([shortcuts])] },
+    {
+      name: '工具',
+      groups: [group([search, stats]), group(extras), group([shortcuts])],
+    },
     { name: '视图', groups: [group(view)] },
   ]
   const quick = (c: Command) => (
@@ -673,18 +643,16 @@ export function EditorTools({
           >
             {levels.map((name, i) => (
               <option key={i} value={i}>
-                {md && !i ? '标题' : name}
+                {name}
               </option>
             ))}
           </select>
           {quick(typography)}
-          {[...basic, high, color, ...(!md ? [paintStyle, clear] : [])].map(quick)}
+          {[...basic, high, color, paintStyle, clear].map(quick)}
           <i />
           {[check, bullet, ordered, quote, table, linkAction, formula, ...photoTools, search].map(quick)}
           <i />
-          {[...(!md ? [...alignment, spacing, decrease, increase] : []), rule, inline, code, sup, sub].map(
-            quick,
-          )}
+          {[...alignment, spacing, decrease, increase, rule, inline, code, sup, sub].map(quick)}
         </ToolStrip>
         {children}
       </div>
@@ -694,17 +662,17 @@ export function EditorTools({
           <div className="stack">
             <div
               className="font-sample"
-              style={{ fontFamily: faces[font.face].css || undefined, fontSize: font.size || 18 }}
+              style={{
+                fontFamily: faces[font.face].css || undefined,
+                fontSize: font.size || 18,
+              }}
             >
               {getSelection().slice(0, 45) || '记录想法，梳理思路。CloudNotes'}
             </div>
             <div className="row font-options">
               <label className="grow">
                 字体
-                <select
-                  value={font.face}
-                  onChange={(e) => setFont({ ...font, face: e.target.value as Face })}
-                >
+                <select value={font.face} onChange={(e) => setFont({ ...font, face: e.target.value as Face })}>
                   {Object.entries(faces).map(([key, f]) => (
                     <option key={key} value={key}>
                       {f.label}
@@ -714,10 +682,7 @@ export function EditorTools({
               </label>
               <label className="grow">
                 字号
-                <select
-                  value={font.size}
-                  onChange={(e) => setFont({ ...font, size: Number(e.target.value) })}
-                >
+                <select value={font.size} onChange={(e) => setFont({ ...font, size: Number(e.target.value) })}>
                   {sizes.map((size) => (
                     <option key={size} value={size}>
                       {size ? size + ' px' : '默认字号'}
@@ -736,17 +701,7 @@ export function EditorTools({
                 onClick={() => {
                   const value = font.face + '-' + font.size
                   dismiss()
-                  if (insert) {
-                    if (value !== 'auto-0') insert('<span data-font="' + value + '">', '</span>', '文字')
-                    else if (/^<span data-font="[\w-]+">[\s\S]*<\/span>$/.test(getSelection()))
-                      insert(
-                        getSelection().replace(/^<span data-font="[\w-]+">|<\/span>$/g, ''),
-                        '',
-                        '',
-                        true,
-                      )
-                    else notify('请选中含字体标签的完整源码，或在普通模式清除格式')
-                  } else if (value === 'auto-0') editor?.chain().focus().unsetMark('typography').run()
+                  if (value === 'auto-0') editor?.chain().focus().unsetMark('typography').run()
                   else editor?.chain().focus().setMark('typography', { font: value }).run()
                 }}
               >
@@ -794,19 +749,7 @@ export function EditorTools({
                   return
                 }
                 dismiss()
-                if (insert)
-                  insert(
-                    '[' +
-                      (label || href).replace(/([\\\[\]])/g, '\\$1') +
-                      '](' +
-                      href.replaceAll('(', '%28').replaceAll(')', '%29') +
-                      ')',
-                    '',
-                    '',
-                    true,
-                  )
-                else if (editor && label && label === getSelection())
-                  editor.chain().focus().setLink({ href }).run()
+                if (editor && label && label === getSelection()) editor.chain().focus().setLink({ href }).run()
                 else
                   editor
                     ?.chain()
@@ -846,7 +789,7 @@ export function EditorTools({
       {dialog === 'keys' && (
         <Modal title="键盘快捷键" onClose={dismiss}>
           <div className="key-help">
-            {[...history, all, ...(!md ? basic : []), search, ...view]
+            {[...history, all, ...basic, search, ...view]
               .filter((c) => c.shortcut)
               .map((c) => (
                 <div key={c.name}>
@@ -903,10 +846,7 @@ export function EditorTools({
               className="primary"
               onClick={() => {
                 dismiss()
-                if (insert) {
-                  const line = (value: string) => '|' + (' ' + value + ' |').repeat(cols) + '\n'
-                  insert('\n' + line('标题') + line('---') + line('').repeat(rows - 1) + '\n')
-                } else editor?.chain().focus().insertTable({ rows, cols, withHeaderRow: true }).run()
+                editor?.chain().focus().insertTable({ rows, cols, withHeaderRow: true }).run()
               }}
             >
               插入 {rows} 行 × {cols} 列
@@ -916,36 +856,29 @@ export function EditorTools({
       )}
       {dialog === 'math' && (
         <MathDialog
-          tex={!md && editor?.isActive('math') ? String(editor.getAttributes('math').tex || '') : getSelection()}
-          display={Boolean(!md && editor?.isActive('math') && editor.getAttributes('math').display === 'block')}
-          editing={!md && !!editor?.isActive('math')}
+          tex={editor?.isActive('math') ? String(editor.getAttributes('math').tex || '') : getSelection()}
+          display={Boolean(editor?.isActive('math') && editor.getAttributes('math').display === 'block')}
+          editing={!!editor?.isActive('math')}
           onClose={() => dismiss()}
           onInsert={(tex, display) => {
             dismiss()
-            if (!md && editor?.isActive('math'))
-              editor.chain().focus().updateAttributes('math', { tex, display }).run()
-            else if (insert) insert(mathMarkup(tex, display), '', '', true)
+            if (editor?.isActive('math')) editor.chain().focus().updateAttributes('math', { tex, display }).run()
             else editor?.chain().focus().insertContent({ type: 'math', attrs: { tex, display } }).run()
           }}
         />
       )}
       {dialog === 'color' && (
         <InkDialog
-          current={!md && editor?.isActive('ink') ? String(editor.getAttributes('ink').ink || '') : undefined}
+          current={editor?.isActive('ink') ? String(editor.getAttributes('ink').ink || '') : undefined}
           onClose={() => dismiss()}
           onPick={(token) => {
             dismiss()
-            if (insert) insert('<span data-ink="' + token + '">', '</span>', '文字')
-            else editor?.chain().focus().setMark('ink', { ink: token }).run()
+            editor?.chain().focus().setMark('ink', { ink: token }).run()
           }}
-          onClear={
-            md
-              ? undefined
-              : () => {
-                  dismiss()
-                  editor?.chain().focus().unsetMark('ink').run()
-                }
-          }
+          onClear={() => {
+            dismiss()
+            editor?.chain().focus().unsetMark('ink').run()
+          }}
         />
       )}
     </>
@@ -972,7 +905,10 @@ function tableCommands(editor: Editor) {
   ]
 }
 export function TableTools({ editor }: { editor: Editor }) {
-  const active = useEditorState({ editor, selector: ({ editor }) => editor.isActive('table') })
+  const active = useEditorState({
+    editor,
+    selector: ({ editor }) => editor.isActive('table'),
+  })
   const [batch, setBatch] = useState(false)
   const [operation, setOperation] = useState<'insert' | 'delete'>('insert')
   const [axis, setAxis] = useState<'row' | 'column'>('row')
@@ -981,17 +917,22 @@ export function TableTools({ editor }: { editor: Editor }) {
   if (!active) return null
   const applyBatch = () => {
     const amount = Math.max(1, Math.min(20, count))
-    if (operation === 'delete' && amount > 1 && !confirm(`确定删除当前${axis === 'row' ? '行' : '列'}及其后续 ${amount - 1} ${axis === 'row' ? '行' : '列'}吗？`)) return
+    if (
+      operation === 'delete' &&
+      amount > 1 &&
+      !confirm(`确定删除当前${axis === 'row' ? '行' : '列'}及其后续 ${amount - 1} ${axis === 'row' ? '行' : '列'}吗？`)
+    )
+      return
     if (applyTableBatch(editor, { operation, axis, side, count: amount })) setBatch(false)
   }
   return (
     <>
       <div className="table-controls">
-      {tableCommands(editor).map((c) => (
-        <button key={c.name} onClick={c.run} className={c.danger ? 'danger' : ''}>
-          {c.name}
-        </button>
-      ))}
+        {tableCommands(editor).map((c) => (
+          <button key={c.name} onClick={c.run} className={c.danger ? 'danger' : ''}>
+            {c.name}
+          </button>
+        ))}
         <button onClick={() => setBatch(true)}>
           <Plus />
           批量增删
@@ -1052,26 +993,9 @@ export function TableTools({ editor }: { editor: Editor }) {
     </>
   )
 }
-export function FindReplace({
-  editor,
-  source,
-  raw,
-  change,
-  place,
-  close,
-}: {
-  editor?: Editor
-  source: string
-  raw?: RefObject<HTMLTextAreaElement | null>
-  change?: (text: string, pos: number) => void
-  place?: RefObject<((start: number, end?: number) => void) | null>
-  close: () => void
-}) {
+export function FindReplace({ editor, close }: { editor: Editor; close: () => void }) {
   const [query, Q] = useState(() => {
-      const input = raw?.current
-      const text = editor
-        ? editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, '\n')
-        : input?.value.slice(input.selectionStart, input.selectionEnd) || ''
+      const text = editor.state.doc.textBetween(editor.state.selection.from, editor.state.selection.to, '\n')
       return text.length < 150 && !text.includes('\n') ? text : ''
     }),
     [value, V] = useState(''),
@@ -1079,42 +1003,29 @@ export function FindReplace({
     [index, I] = useState(0),
     [notice, N] = useState('')
   const revision = useEditorState({
-    editor: editor || null,
+    editor,
     selector: ({ transactionNumber }) => transactionNumber,
   })
-  const hits = useMemo(
-    () => findText(editor || source, query, match),
-    [editor, source, query, match, revision],
-  )
+  const hits = useMemo(() => findText(editor, query, match), [editor, query, match, revision])
   const current = Math.min(index, hits.length - 1),
     hit = hits[current]
   const context = (from: number, to: number) =>
-    editor
-      ? editor.state.doc.textBetween(Math.max(0, from), Math.min(to, editor.state.doc.content.size), ' ')
-      : source.slice(Math.max(0, from), to)
+    editor.state.doc.textBetween(Math.max(0, from), Math.min(to, editor.state.doc.content.size), ' ')
   function move(delta: number) {
     if (hits.length) I((current + hits.length + delta) % hits.length)
   }
   function replace(all: boolean) {
     if (!hit) return
     const targets = all ? hits : [hit]
-    if (source.length + (value.length - query.length) * targets.length > 1000000 || targets.length > 10000) {
+    if (
+      editor.state.doc.content.size + (value.length - query.length) * targets.length > 1000000 ||
+      targets.length > 10000
+    ) {
       N('匹配项或结果过长，请缩小查找范围')
       return
     }
     if (all && targets.length > 1 && !confirm('将替换 ' + targets.length + ' 处内容，确定继续？')) return
-    if (editor) replaceHits(editor, targets, value)
-    else {
-      const parts: string[] = []
-      let start = 0
-      for (const { from, to } of targets) {
-        parts.push(source.slice(start, from), value)
-        start = to
-      }
-      parts.push(source.slice(start))
-      const next = parts.join('')
-      change?.(next, targets[0].from + value.length)
-    }
+    replaceHits(editor, targets, value)
     I(all ? 0 : current)
     N('已替换 ' + targets.length + ' 处')
   }
@@ -1126,7 +1037,7 @@ export function FindReplace({
             className="grow"
             data-initial-focus
             aria-label="查找内容"
-            placeholder={editor ? '查找正文' : '查找 Markdown 源码'}
+            placeholder="查找正文"
             value={query}
             onChange={(e) => {
               Q(e.target.value)
@@ -1167,14 +1078,7 @@ export function FindReplace({
             onClick={() => {
               close()
               requestAnimationFrame(() => {
-                if (editor) editor.chain().focus().setTextSelection(hit).scrollIntoView().run()
-                else if (place?.current) place.current(hit.from, hit.to)
-                else if (raw?.current) {
-                  const el = raw.current
-                  el.focus()
-                  el.setSelectionRange(hit.from, hit.to)
-                  el.scrollTop = Math.max(0, (source.slice(0, hit.from).split('\n').length - 3) * 27)
-                }
+                editor.chain().focus().setTextSelection(hit).scrollIntoView().run()
               })
             }}
           >

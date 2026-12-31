@@ -3,6 +3,7 @@ package app.cloudnotes.personal;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Insets;
@@ -68,7 +69,9 @@ public final class MainActivity extends Activity {
         setContentView(frame);
         WebSettings settings = web.getSettings();
         settings.setAllowFileAccess(false);
-        settings.setAllowContentAccess(false);
+        // File pickers return content:// URIs. Disabling content access makes
+        // WebView hand back empty File objects, which hides MOBI and other books.
+        settings.setAllowContentAccess(true);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setDomStorageEnabled(true);
         settings.setJavaScriptEnabled(true);
@@ -82,7 +85,11 @@ public final class MainActivity extends Activity {
                 picker = callback;
                 Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
                 String[] types = params.getAcceptTypes();
-                intent.setType(types.length > 0 && types[0].startsWith("image/") ? "image/*" : "*/*");
+                boolean image = types.length > 0 && types[0].startsWith("image/");
+                intent.setType(image ? "image/*" : "*/*");
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                if (!image && params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE)
+                    intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 try { startActivityForResult(intent, PICK_FILE); }
                 catch (ActivityNotFoundException e) {
                     picker.onReceiveValue(null);
@@ -264,12 +271,34 @@ public final class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request,result,data);
-        Uri uri = result==RESULT_OK && data!=null ? data.getData() : null;
-        if (uri!=null && !"content".equals(uri.getScheme())) uri=null;
         if (request==PICK_FILE && picker!=null) {
-            picker.onReceiveValue(uri==null ? null : new Uri[]{uri});
+            picker.onReceiveValue(result==RESULT_OK ? pickedUris(data) : null);
             picker=null;
-        } else if (request==SAVE_FILE) bridge.writeTo(uri);
+        } else if (request==SAVE_FILE) {
+            Uri uri = result==RESULT_OK && data!=null ? data.getData() : null;
+            if (uri!=null && !"content".equals(uri.getScheme())) uri=null;
+            bridge.writeTo(uri);
+        }
+    }
+
+    private Uri[] pickedUris(Intent data) {
+        if (data==null) return null;
+        ClipData clip = data.getClipData();
+        if (clip!=null && clip.getItemCount()>0) {
+            Uri[] uris = new Uri[clip.getItemCount()];
+            int n = 0;
+            for (int i=0; i<clip.getItemCount(); i++) {
+                Uri uri = clip.getItemAt(i).getUri();
+                if (uri!=null && "content".equals(uri.getScheme())) uris[n++] = uri;
+            }
+            if (n==0) return null;
+            if (n==uris.length) return uris;
+            Uri[] trimmed = new Uri[n];
+            System.arraycopy(uris, 0, trimmed, 0, n);
+            return trimmed;
+        }
+        Uri uri = data.getData();
+        return uri!=null && "content".equals(uri.getScheme()) ? new Uri[]{uri} : null;
     }
 
     @Override public void onBackPressed() {

@@ -25,11 +25,9 @@ const { Editor } = await import('@tiptap/core'),
     headings,
     inkColor,
     inkToken,
-    markdownBlocks,
-    liveCaret,
-    editSpan,
-    livePreviewLine,
-    sourceLines,
+    readyRich,
+    openBody,
+    looksLikeMarkdown,
   } = await import('../src/writing.ts'),
   { math, mathMarkup } = await import('../src/formula.ts'),
   { documentBody } = await import('../src/document.ts')
@@ -78,7 +76,10 @@ const xml = (zip, key) => {
 const unzip = async (f) => unzipSync(new Uint8Array(await f.arrayBuffer()))
 
 test('编辑器将颜色、高亮、下划线、删除线、上下标与标题保存为可重开的源码', () => {
-  const editor = new Editor({ extensions: [StarterKit, ...writingMarks, Markdown], contentType: 'markdown' })
+  const editor = new Editor({
+    extensions: [StarterKit, ...writingMarks, Markdown],
+    contentType: 'markdown',
+  })
   try {
     const text =
       '## 标题\n\n<span data-ink="ocean"><mark>蓝色</mark></span>和<u>下划线</u> H<sub>2</sub>O 与 x<sup>3</sup> ~~旧版~~'
@@ -137,10 +138,19 @@ test('Markdown 保持原文，只打包实际引用的图片，文件名兼容�
 })
 
 test('普通文档按编辑器 Markdown 表示导出 MD 文件', async () => {
-  const editor = new Editor({ extensions: [StarterKit, Markdown], contentType: 'markdown' })
+  const editor = new Editor({
+    extensions: [StarterKit, Markdown],
+    contentType: 'markdown',
+  })
   try {
-    editor.commands.setContent('## 会议记录\n\n**重点**内容\n\n- 第一项', { contentType: 'markdown' })
-    const source = { title: '普通文档', body: editor.getMarkdown(), assets: {} }
+    editor.commands.setContent('## 会议记录\n\n**重点**内容\n\n- 第一项', {
+      contentType: 'markdown',
+    })
+    const source = {
+      title: '普通文档',
+      body: editor.getMarkdown(),
+      assets: {},
+    }
     assert.match(markdownSource(source, true), /^# 普通文档\n\n## 会议记录/)
     const output = await exportFile(source, 'md', '普通文档', true)
     assert.equal(output.name, '普通文档.md')
@@ -159,7 +169,15 @@ test('表格支持在当前行列前后批量插入和删除', () => {
   try {
     editor.commands.setTextSelection(4)
     assert.equal(editor.isActive('table'), true)
-    assert.equal(applyTableBatch(editor, { operation: 'insert', axis: 'row', side: 'after', count: 2 }), true)
+    assert.equal(
+      applyTableBatch(editor, {
+        operation: 'insert',
+        axis: 'row',
+        side: 'after',
+        count: 2,
+      }),
+      true,
+    )
     let rows = 0,
       cols = 0
     editor.state.doc.descendants((node) => {
@@ -168,7 +186,15 @@ test('表格支持在当前行列前后批量插入和删除', () => {
     })
     assert.equal(rows, 4)
     assert.equal(cols, 8)
-    assert.equal(applyTableBatch(editor, { operation: 'insert', axis: 'column', side: 'before', count: 2 }), true)
+    assert.equal(
+      applyTableBatch(editor, {
+        operation: 'insert',
+        axis: 'column',
+        side: 'before',
+        count: 2,
+      }),
+      true,
+    )
     rows = 0
     cols = 0
     editor.state.doc.descendants((node) => {
@@ -279,7 +305,10 @@ test('PDF 使用内嵌中文字体，跨页和图表后的文字可搜索复制'
 test('Android 和 Apple 允许导出同一组扩展名和 MIME 类型', () => {
   const android = readFileSync('android/src/app/cloudnotes/personal/MainActivity.java', 'utf8')
   const apple = readFileSync('apple/Sources/Browser.m', 'utf8')
-  for (const [ext, type] of Object.entries({ ...mime, json: 'application/json' })) {
+  for (const [ext, type] of Object.entries({
+    ...mime,
+    json: 'application/json',
+  })) {
     assert.ok(android.includes('case "' + ext + '": if (!type.equals("' + type + '"))'))
     assert.ok(apple.includes('@"' + ext + '" : @"' + type + '"'))
   }
@@ -456,38 +485,21 @@ test('排版命令写入 Word 可编辑样式与 HTML、EPUB，复制文本不�
   assert.equal((await (await file('txt', source, false)).text()).trim(), '导出排版')
 })
 
-test('Markdown 按空行分块，代码围栏保持完整', () => {
-  const text = (blocks, source) => blocks.map((block) => source.slice(block.start, block.end))
-  assert.deepEqual(text(markdownBlocks('甲\n\n乙'), '甲\n\n乙'), ['甲\n', '乙'])
-  assert.deepEqual(text(markdownBlocks('甲\n乙'), '甲\n乙'), ['甲\n乙'])
-  const fenced = '```\n\n代码\n```'
-  assert.deepEqual(text(markdownBlocks('甲\n\n' + fenced), '甲\n\n' + fenced), ['甲\n', fenced])
-  assert.deepEqual(markdownBlocks(''), [])
-})
-
-test('换行后的当前行留在输入位置，已完成的标题行留在前面', () => {
-  assert.deepEqual(liveCaret('# 你好', 4), { start: 0, end: 4 })
-  assert.deepEqual(liveCaret('# 你好\n', 5), { start: 5, end: 5 })
-  assert.deepEqual(liveCaret('# 你好\n正文', 5), { start: 5, end: 7 })
-  assert.deepEqual(liveCaret('# 你好\n正文', 4), { start: 0, end: 4 })
-  const fenced = '```\n代码'
-  assert.deepEqual(liveCaret(fenced, fenced.length), { start: 0, end: fenced.length })
-})
-
-test('选区覆盖整行，正文和格式标记不用等换行就可以预览', () => {
-  const src = '# 你好\n正文'
-  assert.deepEqual(editSpan(src, 2, 2), { start: 0, end: 4 })
-  assert.deepEqual(editSpan(src, 5, 7), { start: 5, end: 7 })
-  assert.deepEqual(editSpan(src, 2, 6), { start: 0, end: 7 })
-  assert.equal(livePreviewLine('# 你好'), true)
-  assert.equal(livePreviewLine('# '), false)
-  assert.equal(livePreviewLine('正文'), true)
-  assert.equal(livePreviewLine('**加粗** 与 [链接](https://example.com)'), true)
-  assert.equal(livePreviewLine('**未完成'), false)
-  assert.equal(livePreviewLine('`代码` 与 [链接](https://example.com)'), true)
-  assert.equal(livePreviewLine('- '), false)
-  assert.equal(livePreviewLine('- 一项'), true)
-  assert.equal(sourceLines('').length, 1)
-  assert.equal(sourceLines('甲\n').length, 2)
-  assert.equal(sourceLines('甲\n\n').length, 3)
+test('旧扩展语法会转换成普通文档可保留的正文', () => {
+  const converted = readyRich('前言\n\n$$E=mc^2$$\n\n<!-- 备注 -->\n\n[^1] 脚注\n\n<div>保留文字</div>')
+  assert.match(converted, /data-math="block"/)
+  assert.match(converted, /E=mc\^2/)
+  assert.match(converted, /备注/)
+  assert.match(converted, /\[1\] 脚注/)
+  assert.match(converted, /保留文字/)
+  assert.equal(converted.includes('<div>'), false)
+  const fenced = '```\n$$keep$$\n```'
+  assert.equal(readyRich(fenced), fenced)
+  assert.equal(unsupported(converted), false)
+  assert.equal(openBody('普通段落'), '普通段落')
+  const mermaid = readyRich('```mermaid\ngraph TD\nA-->B\n```')
+  assert.match(mermaid, /^```\n/)
+  assert.equal(unsupported(mermaid), false)
+  assert.equal(looksLikeMarkdown('# 标题\n\n正文'), true)
+  assert.equal(looksLikeMarkdown('只是一段普通句子'), false)
 })

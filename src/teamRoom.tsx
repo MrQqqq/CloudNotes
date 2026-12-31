@@ -14,6 +14,7 @@ import {
   CloudOff,
   CopyPlus,
   Check,
+  Printer,
 } from 'lucide-react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
@@ -27,7 +28,7 @@ import Placeholder from '@tiptap/extension-placeholder'
 import { blank, put, notify, plain } from './data'
 import { DocumentTitle, Preview } from './ui'
 import { exportDoc } from './files'
-import { writingMarks } from './writing'
+import { writingMarks, looksLikeMarkdown, richHtml, openBody } from './writing'
 import { math } from './formula'
 import { EditorTools, TableTools, FindReplace } from './writerTools'
 import { ExportDialog } from './exportDialog'
@@ -40,8 +41,13 @@ function RichBody({ s, discuss, menus }: { s: Session; discuss: (quote: string) 
   const [find, F] = useState(false)
   const latest = useRef(s)
   latest.current = s
-  const text = s.doc!.body
+  const text = openBody(s.doc!.body)
   const last = useRef(text)
+  const rich = useRef<ReturnType<typeof useEditor>>(null)
+  useEffect(() => {
+    const raw = latest.current.doc?.body
+    if (raw != null && text !== raw) latest.current.edit({ body: text })
+  }, [text])
   const editor = useEditor({
     extensions: [
       ...writingBlocks,
@@ -67,7 +73,18 @@ function RichBody({ s, discuss, menus }: { s: Session; discuss: (quote: string) 
         },
       }),
     ],
-    editorProps: { attributes: { 'aria-label': '协作正文' } },
+    editorProps: {
+      attributes: { 'aria-label': '协作正文' },
+      handlePaste(_view, e) {
+        const html = e.clipboardData?.getData('text/html') || ''
+        const plainText = e.clipboardData?.getData('text/plain') || ''
+        if (!html && looksLikeMarkdown(plainText) && rich.current) {
+          rich.current.chain().focus().insertContent(richHtml(plainText)).run()
+          return true
+        }
+        return false
+      },
+    },
     content: text,
     contentType: 'markdown',
     onUpdate({ editor: e }) {
@@ -76,25 +93,26 @@ function RichBody({ s, discuss, menus }: { s: Session; discuss: (quote: string) 
       latest.current.edit({ body: value })
     },
   })
+  rich.current = editor
   useEffect(() => {
     if (!editor || last.current === text) return
     const { from, to } = editor.state.selection
     const previous = last.current
     last.current = text
-    editor.commands.setContent(text, { contentType: 'markdown', emitUpdate: false })
+    editor.commands.setContent(text, {
+      contentType: 'markdown',
+      emitUpdate: false,
+    })
     let same = 0
     while (same < Math.min(text.length, previous.length) && previous[same] === text[same]) same++
     const adjust = (n: number) =>
-      Math.max(
-        1,
-        Math.min(editor.state.doc.content.size - 1, n + (same < n - 1 ? text.length - previous.length : 0)),
-      )
+      Math.max(1, Math.min(editor.state.doc.content.size - 1, n + (same < n - 1 ? text.length - previous.length : 0)))
     editor.commands.setTextSelection({ from: adjust(from), to: adjust(to) })
   }, [editor, text])
   if (!editor) return null
   return (
     <>
-      {find && <FindReplace editor={editor} source={text} close={() => F(false)} />}
+      {find && editor && <FindReplace editor={editor} close={() => F(false)} />}
       <EditorTools team editor={editor} source={text} find={() => F(true)} {...menus}>
         <button
           className="text-btn"
@@ -124,11 +142,10 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
   const { doc, info, dirty } = s
   const [section, P] = useState<Section>(where.section || 'tasks')
   const [show, S] = useState(() => matchMedia('(min-width: 940px)').matches || !!where.task)
-  const [mode, M] = useState('普通')
+  const [preview, V] = useState(false)
   const [quote, Q] = useState('')
   const [copied, C] = useState(false)
-  const [exporting, E] = useState(false),
-    [searching, F] = useState(false)
+  const [exporting, E] = useState(false)
   function open(panel: Section) {
     P(panel)
     S(true)
@@ -148,8 +165,7 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
           notify('本机写入失败，请下载副本')
           return
         }
-        if (confirm('编辑尚未同步，将在本机保留草稿。请重新登录原账号并在协作空间打开本文档继续同步。返回？'))
-          exit()
+        if (confirm('编辑尚未同步，将在本机保留草稿。请重新登录原账号并在协作空间打开本文档继续同步。返回？')) exit()
       } else {
         notify('正在保存协作修改，稍后再返回')
         s.refresh()
@@ -171,6 +187,10 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
         e.preventDefault()
         s.refresh()
       }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p' && !document.querySelector('dialog[open]')) {
+        e.preventDefault()
+        window.print()
+      }
     }
     window.addEventListener('team-back', onBack)
     window.addEventListener('keydown', onKey)
@@ -179,7 +199,13 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
       window.removeEventListener('keydown', onKey)
     }
   })
-  const snapshot = () => blank('doc', { title: doc!.title, body: doc!.body, assets: s.assets, mode: 'rich' })
+  const snapshot = () =>
+    blank('doc', {
+      title: doc!.title,
+      body: openBody(doc!.body),
+      assets: s.assets,
+      mode: 'rich',
+    })
   function download() {
     if (doc) exportDoc(snapshot())
   }
@@ -226,7 +252,6 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
         </button>
       </div>
     )
-  const view = !write ? '预览' : mode
   const saveCopy = async () => {
     if (copied) return
     await put(snapshot())
@@ -248,6 +273,7 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
       { name: '历史版本', icon: History, run: () => open('versions') },
       { name: '成员与权限', icon: Users, run: () => open('people') },
       { name: '导出文档', icon: Download, run: () => E(true) },
+      { name: '打印文档', icon: Printer, run: () => window.print() },
     ],
     extras: [
       { name: '团队任务', icon: ClipboardCheck, run: () => open('tasks') },
@@ -257,24 +283,22 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
       {
         name: '普通编辑',
         icon: FileText,
-        active: view === '普通',
-        run: () => M('普通'),
+        active: !preview,
+        run: () => V(false),
       },
-      { name: '预览', icon: Eye, run: () => M('预览') },
+      { name: '预览', icon: Eye, active: preview, run: () => V(true) },
+      {
+        name: '打印文档',
+        icon: Printer,
+        shortcut: (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+') + 'P',
+        run: () => window.print(),
+      },
     ],
   }
   const active = new Set(info.active.map((a) => a.uid))
   return (
     <div className="room">
       {exporting && <ExportDialog item={snapshot()} close={() => E(false)} />}
-      {searching && view === '普通' && (
-        <FindReplace
-          editor={undefined}
-          source={doc.body}
-          change={(body) => s.edit({ body })}
-          close={() => F(false)}
-        />
-      )}
       <header className="room-head">
         <div className="row">
           <button className="icon" aria-label="返回协作空间" onClick={back}>
@@ -313,15 +337,12 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
             </span>
             {write ? (
               <div className="switch" role="group" aria-label="协作编辑模式">
-                {['普通', '预览'].map((m) => (
-                  <button
-                    key={m}
-                    aria-pressed={m === view}
-                    onClick={() => M(m)}
-                  >
-                    {m}
-                  </button>
-                ))}
+                <button aria-pressed={!preview} onClick={() => V(false)}>
+                  普通
+                </button>
+                <button aria-pressed={preview} onClick={() => V(true)}>
+                  预览
+                </button>
               </div>
             ) : (
               info.role === 'commenter' && (
@@ -336,16 +357,15 @@ export function TeamRoom({ where, account, exit }: { where: Location; account: s
             )}
           </div>
           {write ? (
-            <DocumentTitle
-              label="协作文档标题"
-              ref={s.title}
-              value={doc.title}
-              change={(title) => s.edit({ title })}
-            />
+            <DocumentTitle label="协作文档标题" ref={s.title} value={doc.title} change={(title) => s.edit({ title })} />
           ) : (
             <h1>{doc.title || '未命名'}</h1>
           )}
-          {view === '预览' ? <Preview body={doc.body} assets={s.assets} /> : <RichBody s={s} discuss={discuss} menus={menus} />}
+          {!write || preview ? (
+            <Preview body={openBody(doc.body)} assets={s.assets} />
+          ) : (
+            <RichBody s={s} discuss={discuss} menus={menus} />
+          )}
           <div className="between team-foot">
             <small>
               {plain(doc.body).replace(/\s/g, '').length} 字 · 版本 {info.seq}

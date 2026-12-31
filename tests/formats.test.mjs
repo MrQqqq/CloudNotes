@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DOMParser } from '@xmldom/xmldom'
 import { zipSync, strToU8 } from 'fflate'
+import { readFileSync } from 'node:fs'
 import { readBook, bookAccept, bookFileSupported } from '../src/bookFormat.ts'
 import { launch } from './fixture.mjs'
 import { formats } from '../shared/bookKinds.mjs'
@@ -63,6 +64,24 @@ test('Android 文件提供方把 MOBI 标为通用二进制时仍会进入解析
   const providerName = new File([data], '传输文件', { type: 'application/octet-stream' })
   assert.equal(bookFileSupported(providerName), true)
   assert.equal((await readBook(providerName)).kind, 'MOBI')
+  const unnamed = new File([data], '传输文件', { type: '' })
+  assert.equal(bookFileSupported(unnamed), true)
+  assert.equal((await readBook(unnamed)).kind, 'MOBI')
+  const wildcard = new File([data], 'download', { type: '*/*' })
+  assert.equal(bookFileSupported(wildcard), true)
+  assert.equal((await readBook(wildcard)).kind, 'MOBI')
+  assert.equal(bookFileSupported(new File([data], 'photo.jpg', { type: '' })), false)
+})
+
+test('Android 选书允许任意文件，并由 WebView 读取 content URI', () => {
+  const android = readFileSync('android/src/app/cloudnotes/personal/MainActivity.java', 'utf8')
+  assert.match(android, /setAllowContentAccess\(true\)/)
+  assert.match(android, /EXTRA_ALLOW_MULTIPLE/)
+  assert.match(android, /getClipData\(\)/)
+  assert.match(android, /FLAG_GRANT_READ_URI_PERMISSION/)
+  const books = readFileSync('src/books.tsx', 'utf8')
+  assert.match(books, /Array\.from\(e\.target\.files \|\| \[\]\)/)
+  assert.doesNotMatch(books, /const files = e\.target\.files\s*\n\s*e\.target\.value = ''/)
 })
 
 test('MOBI 书名作者、页面分隔、UTF-8 跨记录与尾部索引，兼容 PRC 和无后缀文件', async () => {

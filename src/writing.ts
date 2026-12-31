@@ -1,7 +1,16 @@
 import { Mark, type Editor } from '@tiptap/core'
+import { marked } from 'marked'
+import DOMPurify from 'dompurify'
 import { typography, spanEnd, readFont, readLayout } from './typesetting.ts'
+import { mathMarkup } from './formula.ts'
 
-export const inks = { ocean: '#1265ae', leaf: '#09785d', plum: '#8052ae', rose: '#bc374e', amber: '#a5550d' }
+export const inks = {
+  ocean: '#1265ae',
+  leaf: '#09785d',
+  plum: '#8052ae',
+  rose: '#bc374e',
+  amber: '#a5550d',
+}
 export type Ink = keyof typeof inks
 const inkNames = Object.keys(inks).join('|')
 const customInk = /^hex-([0-9a-f]{6})$/
@@ -23,7 +32,7 @@ export function inkToken(input: string) {
   return full ? 'hex-' + full[1] : undefined
 }
 
-// Only explicit, round-trippable markup can enter rich mode. Preserve unfamiliar Markdown in source mode.
+// Only explicit, round-trippable markup can stay in the ordinary editor unchanged.
 export function unsupported(s: string) {
   let spans = 0,
     invalid = false
@@ -37,8 +46,7 @@ export function unsupported(s: string) {
       if (!key) {
         if (--spans < 0) invalid = true
       } else {
-        if (!(key === 'font' ? readFont(value) : key === 'layout' ? readLayout(value) : inkColor(value)))
-          invalid = true
+        if (!(key === 'font' ? readFont(value) : key === 'layout' ? readLayout(value) : inkColor(value))) invalid = true
         spans++
       }
       return ''
@@ -59,7 +67,14 @@ function inline(name: 'mark' | 'sup' | 'sub' | 'ink') {
     name,
     excludes: name === 'sup' || name === 'sub' ? 'sup sub' : name,
     addAttributes() {
-      return color ? { ink: { default: 'ocean', parseHTML: (el) => el.getAttribute('data-ink') } } : {}
+      return color
+        ? {
+            ink: {
+              default: 'ocean',
+              parseHTML: (el) => el.getAttribute('data-ink'),
+            },
+          }
+        : {}
     },
     parseHTML() {
       return color
@@ -95,9 +110,7 @@ function inline(name: 'mark' | 'sup' | 'sub' | 'ink') {
       tokenize(src, _tokens, lexer) {
         const match = open.exec(src)
         if (!match) return
-        const end = color
-          ? spanEnd(src, match[0].length)
-          : src.toLowerCase().indexOf('</' + tag + '>', match[0].length)
+        const end = color ? spanEnd(src, match[0].length) : src.toLowerCase().indexOf('</' + tag + '>', match[0].length)
         if (end <= match[0].length) return
         const text = src.slice(match[0].length, end)
         return {
@@ -156,113 +169,120 @@ export function replaceHits(editor: Editor, hits: Hit[], value: string) {
   editor.view.dispatch(tr.scrollIntoView())
 }
 
-// Paragraphs split on a blank line. A fenced block stays intact, including blank lines inside it.
-export function markdownBlocks(source: string) {
-  const blocks: { start: number; end: number }[] = []
-  let i = 0
-  let fence = ''
-  while (i < source.length) {
-    if (!fence && source[i] === '\n') {
-      i++
-      continue
-    }
-    const start = i
-    while (i < source.length) {
-      const lineEnd = source.indexOf('\n', i)
-      const end = lineEnd < 0 ? source.length : lineEnd
-      const line = source.slice(i, end)
-      const marker = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1]
-      if (fence) {
-        i = lineEnd < 0 ? source.length : lineEnd + 1
-        if (marker && line.trim() === marker && marker.startsWith(fence[0])) {
-          fence = ''
-          break
-        }
-        continue
-      }
-      if (marker) {
-        fence = marker
-        i = lineEnd < 0 ? source.length : lineEnd + 1
-        continue
-      }
-      if (!line.trim()) break
-      i = lineEnd < 0 ? source.length : lineEnd + 1
-    }
-    if (i > start) blocks.push({ start, end: i })
-    if (fence) break
-  }
-  return blocks
+const keptTag = /^(?:mark|u|sup|sub|br)$/i
+const keptSpan = /^<\/?span\b[^>]*\bdata-(?:math|ink|font|layout)=|^<\/span>$/i
+
+function protectFences(source: string) {
+  const fences: string[] = []
+  const text = source.replace(
+    /(^|\n)((?:```|~~~)[^\n]*\n[\s\S]*?(?:\n(?:```|~~~)[ \t]*(?=\n|$)|$))/g,
+    (_all, lead, block) => {
+      fences.push(block.replace(/^((?:```|~~~))(?:mermaid|math)\b/, '$1'))
+      return lead + '\u0000FENCE' + (fences.length - 1) + '\u0000'
+    },
+  )
+  return { text, fences }
 }
 
-// Every newline is its own line, including the empty line after a trailing newline.
-export function sourceLines(source: string) {
-  const lines: { start: number; end: number }[] = []
-  let i = 0
-  for (;;) {
-    const nl = source.indexOf('\n', i)
-    if (nl < 0) {
-      lines.push({ start: i, end: source.length })
-      return lines
-    }
-    lines.push({ start: i, end: nl })
-    i = nl + 1
-  }
+function restoreFences(source: string, fences: string[]) {
+  return source.replace(/\u0000FENCE(\d+)\u0000/g, (_, index) => fences[Number(index)] || '')
 }
 
-// A finished Markdown line can render while the caret is still on that line.
-// Empty marker lines remain source-editable so users can complete a heading or
-// list item without the cursor jumping into a rendered block. Fenced blocks are
-// kept source-editable as one unit by liveCaret above.
-export function livePreviewLine(text: string) {
-  if (!text || text.includes('\n') || !text.trim()) return false
-  if (/^\s{0,3}(?:#{1,6}[ \t]*|[-*+][ \t]*|\d+\.[ \t]*|>[ \t]*)$/.test(text)) return false
-  if (/^\s*(?:```|~~~)/.test(text)) return false
-  // Keep unfinished inline syntax editable. Once a delimiter is closed, the
-  // same line can be rendered immediately instead of waiting for a paragraph break.
-  if ((text.match(/\*\*/g)?.length || 0) % 2 || (text.match(/__/g)?.length || 0) % 2)
-    return false
-  const ticks = text.replace(/```/g, '').match(/`/g)?.length || 0
-  if ((text.match(/~~/g)?.length || 0) % 2 || ticks % 2) return false
-  if (/!?\[[^\]]*$/.test(text) || /\]\([^)]*$/.test(text) || /<[^>]*$/.test(text)) return false
-  return true
+// Convert leftover source syntax into markup the ordinary editor can keep.
+export function readyRich(source: string) {
+  const { text, fences } = protectFences(source.replace(/\r\n/g, '\n'))
+  let next = text
+    .replace(/\$\$([\s\S]+?)\$\$/g, (_, tex) => mathMarkup(String(tex).trim(), 'block'))
+    .replace(/<!--([\s\S]*?)-->/g, (_, note) => String(note).trim())
+    .replace(/^\s*:::\w*[^\n]*$/gm, '')
+    .replace(/\[\^([^\]]+)\]/g, '[$1]')
+    .replace(/<\/?([a-z][\w:-]*)\b[^>]*>/gi, (tag, name) => {
+      if (keptTag.test(name)) return tag
+      if (!keptSpan.test(tag) || tag.startsWith('</')) return keptSpan.test(tag) ? tag : ''
+      const font = /data-font="([^"]*)"/.exec(tag)?.[1]
+      const layout = /data-layout="([^"]*)"/.exec(tag)?.[1]
+      const ink = /data-ink="([^"]*)"/.exec(tag)?.[1]
+      const math = /data-math="([^"]*)"/.exec(tag)?.[1]
+      if (font) return readFont(font) ? tag : ''
+      if (layout) return readLayout(layout) ? tag : ''
+      if (ink) return inkColor(ink) ? tag : ''
+      if (math) return math === 'inline' || math === 'block' ? tag : ''
+      return ''
+    })
+  return restoreFences(next, fences)
 }
 
-// Source lines touched by the selection stay editable. Everything outside can render.
-export function editSpan(source: string, anchor: number, focus: number) {
-  const from = Math.max(0, Math.min(anchor, focus, source.length))
-  const to = Math.min(source.length, Math.max(anchor, focus))
-  return {
-    start: liveCaret(source, from).start,
-    end: Math.max(liveCaret(source, from).start, liveCaret(source, to).end),
-  }
+export function openBody(source: string) {
+  return unsupported(source) ? readyRich(source) : source
 }
 
-// The line that holds the caret stays editable. A newline puts the finished line into the rendered note.
-export function liveCaret(source: string, caret: number) {
-  const at = Math.max(0, Math.min(caret, source.length))
-  let fence = ''
-  let fenceStart = 0
-  let i = 0
-  while (i <= source.length) {
-    const nl = source.indexOf('\n', i)
-    const end = nl < 0 ? source.length : nl
-    const line = source.slice(i, end)
-    const marker = /^\s{0,3}(`{3,}|~{3,})/.exec(line)?.[1]
-    if (fence) {
-      if (marker && line.trim() === marker && marker.startsWith(fence[0])) fence = ''
-    } else if (marker) {
-      fence = marker
-      fenceStart = i
-    }
-    const onLine = nl < 0 ? at >= i && at <= end : at >= i && at <= end
-    if (onLine) {
-      if (fence) return { start: fenceStart, end: source.length }
-      return { start: i, end }
-    }
-    if (nl < 0) return { start: source.length, end: source.length }
-    i = end + 1
-  }
-  return { start: source.length, end: source.length }
+export function looksLikeMarkdown(text: string) {
+  const sample = text.trim()
+  if (!sample || sample.length > 200000) return false
+  return (
+    /^(?:#{1,6}[ \t]|[-*+][ \t]|\d+\.[ \t]|>[ \t]|```|~~~|\|.+\|)/m.test(sample) ||
+    /(?:\*\*[^*]+\*\*|~~[^~]+~~|`[^`]+`|\[[^\]]+\]\([^)]+\)|!\[[^\]]*\]\([^)]+\))/.test(sample)
+  )
+}
+
+export function richHtml(source: string) {
+  const html = marked.parse(readyRich(source), {
+    async: false,
+    gfm: true,
+    breaks: true,
+  }) as string
+  return DOMPurify.sanitize(html, {
+    ALLOWED_TAGS: [
+      'p',
+      'br',
+      'hr',
+      'pre',
+      'code',
+      'em',
+      'u',
+      'mark',
+      'span',
+      'sup',
+      'sub',
+      'strong',
+      'del',
+      'blockquote',
+      'a',
+      'img',
+      'h1',
+      'h2',
+      'h3',
+      'h4',
+      'h5',
+      'h6',
+      'ol',
+      'ul',
+      'li',
+      'input',
+      'table',
+      'thead',
+      'tbody',
+      'tr',
+      'th',
+      'td',
+    ],
+    ALLOWED_ATTR: [
+      'href',
+      'src',
+      'title',
+      'alt',
+      'type',
+      'checked',
+      'disabled',
+      'start',
+      'align',
+      'data-ink',
+      'data-font',
+      'data-layout',
+      'data-math',
+      'class',
+    ],
+  })
 }
 
 export function headings(text: string) {

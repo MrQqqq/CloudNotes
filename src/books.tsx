@@ -26,7 +26,7 @@ import {
   Files,
 } from 'lucide-react'
 import {
-  bookAccept,
+  bookPickerAccept,
   bookFormatList,
   bookFileSupported,
   maxBook,
@@ -363,26 +363,26 @@ export function Books({ space, login }: { space: string; login: () => void }) {
         type="file"
         disabled={!!loading}
         hidden
-        accept={bookAccept}
+        accept={bookPickerAccept}
         multiple
         ref={input}
         onChange={(e) => {
-          const files = e.target.files
+          const files = Array.from(e.target.files || [])
           e.target.value = ''
-          if (files?.length) queueFiles(files)
+          if (files.length) queueFiles(files)
         }}
       />
       <input
         type="file"
         hidden
         multiple
-        accept={bookAccept}
+        accept={bookPickerAccept}
         ref={folderInput}
         {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
         onChange={(e) => {
-          const files = e.target.files
+          const files = Array.from(e.target.files || [])
           e.target.value = ''
-          if (files?.length) queueFiles(files)
+          if (files.length) queueFiles(files)
         }}
       />
       <nav className="shelf-nav" aria-label="电子书视图">

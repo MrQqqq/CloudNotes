@@ -62,6 +62,7 @@ import { type EditTask, type ViewDoc, Modal, Empty, SyncStatus, DocRow, Toast, e
 import { backup, chooseFile, imageFile, addPicture } from './files'
 import { Auth, Settings as Account, Merge } from './account'
 import { Writer, DeleteDialog, Organize } from './editor'
+import { openBody } from './writing'
 import { Planner, Reminders, TaskDialog, type TaskEditor, pairs } from './plans'
 import { QuickAlarm } from './DateControls'
 import { taskInView, teamTaskInView, reminderTime } from './calendar'
@@ -525,7 +526,7 @@ function Workspace() {
       const f = await chooseFile('.md,.markdown,.txt')
       if (f.size > 950000) throw Error('单次导入限制为 950 KB 纯文本')
       const text = await f.text()
-      newDoc({ title: f.name.replace(/\.(md|markdown|txt)$/i, ''), body: text, mode: 'rich' })
+      newDoc({ title: f.name.replace(/\.(md|markdown|txt)$/i, ''), body: openBody(text), mode: 'rich' })
     } catch (e) {
       errorMsg(e)
     }
@@ -541,7 +542,7 @@ function Workspace() {
       : docs.filter((e) => {
           const i = e.item
           if (filter === '回收站' ? !i.deleted : !!i.deleted) return false
-          if (type !== 'all' && (i.kind === 'memo' ? 'memo' : 'rich') !== type) return false
+          if (type !== 'all' && (i.kind === 'memo' ? 'memo' : 'doc') !== type) return false
           if (filter === '已归档' ? !i.archived : filter !== '回收站' && i.archived) return false
           if (
             (filter === '收藏' && !i.star) ||
@@ -1043,7 +1044,7 @@ function Workspace() {
                           onChange={(e) => showType(e.target.value)}
                         >
                           <option value="all">全部类型</option>
-                          <option value="rich">普通文档</option>
+                          <option value="doc">普通文档</option>
                           <option value="memo">备忘录</option>
                         </select>
                       )}

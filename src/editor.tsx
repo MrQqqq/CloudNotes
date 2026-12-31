@@ -1,4 +1,4 @@
-import { Users, Maximize, Minimize, PanelTopOpen, X } from 'lucide-react'
+import { Users, Maximize, Minimize, PanelTopOpen, Printer, X } from 'lucide-react'
 import { useEffect, useState, useRef, type ReactNode } from 'react'
 import { useEditor, EditorContent } from '@tiptap/react'
 import StarterKit from '@tiptap/starter-kit'
@@ -48,7 +48,7 @@ import {
 import { ShareDialog, History } from './share'
 import { DocumentTitle, Modal, Preview, errorMsg, SyncStatus, type EditTask } from './ui'
 import { chooseFile, imageFile, addPicture } from './files'
-import { writingMarks, headings } from './writing'
+import { writingMarks, headings, openBody, looksLikeMarkdown, richHtml } from './writing'
 import { math } from './formula'
 import { EditorTools, TableTools, FindReplace } from './writerTools'
 import { ExportDialog } from './exportDialog'
@@ -77,13 +77,7 @@ export function Organize({ item, close, save }: { item: Item; close: () => void;
           </select>
         </label>
         {folder === 'new' && (
-          <input
-            autoFocus
-            value={name}
-            maxLength={40}
-            onChange={(e) => N(e.target.value)}
-            placeholder="文件夹名称"
-          />
+          <input autoFocus value={name} maxLength={40} onChange={(e) => N(e.target.value)} placeholder="文件夹名称" />
         )}
         <label>
           标签
@@ -95,8 +89,7 @@ export function Organize({ item, close, save }: { item: Item; close: () => void;
             let id = folder
             if (folder === 'new') {
               if (!name.trim()) return
-              const found =
-                folders.find((d) => d.title === name.trim()) || blank('folder', { title: name.trim() })
+              const found = folders.find((d) => d.title === name.trim()) || blank('folder', { title: name.trim() })
               await put(found)
               id = found.id
             }
@@ -158,7 +151,15 @@ export function DeleteDialog({ d, close, finish }: { d: Item; close: () => void;
                 await put(
                   blank('task', {
                     title: t.text.slice(0, 600),
-                    tasks: [{ ...t, line: undefined, raw: undefined, whole: false, detached: false }],
+                    tasks: [
+                      {
+                        ...t,
+                        line: undefined,
+                        raw: undefined,
+                        whole: false,
+                        detached: false,
+                      },
+                    ],
                   }),
                 )
             await put({ ...d, deleted: Date.now(), tasks: keep ? [] : d.tasks }, true)
@@ -190,8 +191,9 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
     [outlineOn, O] = useState(() => matchMedia('(min-width:1100px)').matches)
   const latest = useRef(item)
   latest.current = item
-  const ref = useRef(item.body)
-  // Markdown is the storage and export format. The writing surface is always
+  const ref = useRef(openBody(item.body))
+  const rich = useRef<ReturnType<typeof useEditor>>(null)
+  // Markdown remains the storage and export format. The writing surface is always
   // the ordinary document editor, including documents created by older builds.
   const panel = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -207,6 +209,11 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
         D('find')
         return
       }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'p') {
+        e.preventDefault()
+        window.print()
+        return
+      }
       if (e.key === 'F8') {
         e.preventDefault()
         Z((v) => !v)
@@ -214,9 +221,7 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
       if (e.key === 'Escape' && zen) Z(false)
     }
     window.addEventListener('keydown', key)
-    return () => {
-      window.removeEventListener('keydown', key)
-    }
+    return () => window.removeEventListener('keydown', key)
   }, [zen, preview])
   useEffect(() => {
     if (!zen) return
@@ -231,7 +236,7 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
   function body(value: string, n?: number) {
     const d = latest.current
     ref.current = value
-    update({ ...reconcile(d, value), position: n || 0 })
+    update({ ...reconcile(d, value), position: n || 0, mode: 'rich' })
   }
   const editor = useEditor(
     {
@@ -258,7 +263,7 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
         Placeholder.configure({ placeholder: '从这里继续写…' }),
         Markdown,
       ],
-      content: item.body,
+      content: openBody(item.body),
       contentType: 'markdown',
       editorProps: {
         attributes: { 'aria-label': '文档正文' },
@@ -266,6 +271,12 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
           const file = e.clipboardData?.files[0]
           if (file?.type.startsWith('image/')) {
             void photo(file)
+            return true
+          }
+          const html = e.clipboardData?.getData('text/html') || ''
+          const text = e.clipboardData?.getData('text/plain') || ''
+          if (!html && looksLikeMarkdown(text) && rich.current) {
+            rich.current.chain().focus().insertContent(richHtml(text)).run()
             return true
           }
           return false
@@ -288,19 +299,31 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
     },
     [item.id],
   )
+  rich.current = editor
   useEffect(() => {
     if (!editor) return
-    if (item.body !== ref.current || (editor.isEmpty && item.body)) {
-      editor.commands.setContent(item.body, { contentType: 'markdown', emitUpdate: false })
-      ref.current = item.body
+    const next = openBody(item.body)
+    if (next !== ref.current || (editor.isEmpty && next)) {
+      editor.commands.setContent(next, {
+        contentType: 'markdown',
+        emitUpdate: false,
+      })
+      ref.current = next
     }
   }, [item.body, editor])
   useEffect(() => {
-    if (!editor || item.mode === 'rich') return
-    const converted = { ...latest.current, mode: 'rich' as const }
+    if (!editor) return
+    const prepared = openBody(item.body)
+    if (item.mode === 'rich' && prepared === item.body) return
+    const converted = {
+      ...latest.current,
+      body: prepared,
+      mode: 'rich' as const,
+    }
     latest.current = converted
+    ref.current = prepared
     void put(converted)
-  }, [editor, item.mode])
+  }, [editor, item.id])
   function locate(t: Task) {
     D('')
     V(false)
@@ -309,16 +332,15 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
         panel.current?.scrollIntoView()
         return
       }
-      if (editor) {
-        const k = rowsOf(item.body).findIndex((r) => r.line === t.line)
-        const row =
-          editor.view.dom.querySelectorAll('li[data-checked]')[k] ||
-          editor.view.dom.querySelectorAll('li:has(input[type=checkbox])')[k]
-        if (row) {
-          row.scrollIntoView({ block: 'center' })
-          row.classList.add('flash')
-          setTimeout(() => row.classList.remove('flash'), 2000)
-        }
+      if (!editor) return
+      const k = rowsOf(item.body).findIndex((r) => r.line === t.line)
+      const row =
+        editor.view.dom.querySelectorAll('li[data-checked]')[k] ||
+        editor.view.dom.querySelectorAll('li:has(input[type=checkbox])')[k]
+      if (row) {
+        row.scrollIntoView({ block: 'center' })
+        row.classList.add('flash')
+        setTimeout(() => row.classList.remove('flash'), 2000)
       }
     })
   }
@@ -342,7 +364,10 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
   async function photo(file?: File) {
     try {
       const img = await imageFile(file || (await chooseFile('image/*')))
-      latest.current = { ...latest.current, assets: addPicture(latest.current.assets, img) }
+      latest.current = {
+        ...latest.current,
+        assets: addPicture(latest.current.assets, img),
+      }
       editor?.chain().focus().setImage({ src: img.src, alt: '图片' }).run()
     } catch (e) {
       errorMsg(e)
@@ -379,7 +404,7 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
       assets: d.assets,
       folder: d.folder,
       tags: d.tags,
-      mode: d.mode,
+      mode: 'rich',
     })
     await put(reconcile(copy, d.body))
     notify('已保存副本，原计划和提醒未复制')
@@ -428,11 +453,9 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
     D('')
     edit(item, { ...task(text), raw: row, line: n }, true, next.body)
   }
-  function gotoHeading(match: RegExpMatchArray, i: number) {
+  function gotoHeading(_match: RegExpMatchArray, i: number) {
     requestAnimationFrame(() => {
-      panel.current
-        ?.querySelectorAll('.prose :is(h1,h2,h3,h4,h5,h6)')
-        [i]?.scrollIntoView({ block: 'center' })
+      panel.current?.querySelectorAll('.prose :is(h1,h2,h3,h4,h5,h6)')[i]?.scrollIntoView({ block: 'center' })
     })
   }
   const folderName = item.kind === 'memo' ? '收件箱' : state.entries[item.folder]?.item.title || '我的文档'
@@ -462,9 +485,9 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
           </button>
         </div>
         <div className="row tight">
-          <div className="switch" role="group" aria-label="文档视图">
+          <div className="switch" role="group" aria-label="编辑模式">
             <button aria-pressed={!preview} onClick={() => V(false)}>
-              普通编辑
+              普通
             </button>
             <button aria-pressed={preview} onClick={() => V(true)}>
               {preview ? '返回编辑' : '预览'}
@@ -476,12 +499,7 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
             () => update({ ...item, star: !item.star }),
             item.star,
           )}
-          <button
-            className="icon desktop"
-            title="创建协作副本"
-            aria-label="创建协作副本"
-            onClick={collaborate}
-          >
+          <button className="icon desktop" title="创建协作副本" aria-label="创建协作副本" onClick={collaborate}>
             <Users />
           </button>
           <button className="primary share-button" aria-label="分享" onClick={share}>
@@ -508,8 +526,16 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
                   title?.select()
                 },
               },
-              { name: '保存副本', icon: CopyPlus, run: () => void duplicate().catch(errorMsg) },
-              { name: '移动与标签', icon: FolderInput, run: () => D('organize') },
+              {
+                name: '保存副本',
+                icon: CopyPlus,
+                run: () => void duplicate().catch(errorMsg),
+              },
+              {
+                name: '移动与标签',
+                icon: FolderInput,
+                run: () => D('organize'),
+              },
               ...(item.kind === 'memo'
                 ? [
                     {
@@ -528,16 +554,47 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
               { name: '历史版本', icon: HistoryIcon, run: () => D('history') },
               { name: '分享文档', icon: Share2, run: share },
               { name: '导出文档', icon: Download, run: () => D('export') },
+              { name: '打印文档', icon: Printer, run: () => window.print() },
             ]}
             extras={[
-              { name: '清单、计划与提醒', icon: CalendarPlus, run: () => D('tasks') },
+              {
+                name: '清单、计划与提醒',
+                icon: CalendarPlus,
+                run: () => D('tasks'),
+              },
               { name: '创建协作副本', icon: Users, run: collaborate },
             ]}
             view={[
-              { name: '普通编辑', icon: FileText, active: !preview, run: () => V(false) },
-              { name: '文档预览', icon: Eye, active: preview, run: () => V(true) },
-              { name: '文档目录', icon: Menu, active: outlineOn, run: () => O((open) => !open) },
-              { name: '专注写作', icon: Maximize, shortcut: 'F8', run: () => Z(true) },
+              {
+                name: '普通编辑',
+                icon: FileText,
+                active: !preview,
+                run: () => V(false),
+              },
+              {
+                name: '文档预览',
+                icon: Eye,
+                active: preview,
+                run: () => V(true),
+              },
+              {
+                name: '文档目录',
+                icon: Menu,
+                active: outlineOn,
+                run: () => O((open) => !open),
+              },
+              {
+                name: '专注写作',
+                icon: Maximize,
+                shortcut: 'F8',
+                run: () => Z(true),
+              },
+              {
+                name: '打印文档',
+                icon: Printer,
+                shortcut: (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+') + 'P',
+                run: () => window.print(),
+              },
             ]}
           >
             <button
@@ -552,14 +609,10 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
           </EditorTools>
         </div>
       )}
-      {editor && <TableTools editor={editor} />}
+      {!preview && editor && <TableTools editor={editor} />}
       <div className="writer-body">
         <div className="writing-area" style={{ '--font-body': font + 'px' } as React.CSSProperties}>
-          <DocumentTitle
-            label="文档标题"
-            value={item.title}
-            change={(title) => update({ ...item, title })}
-          />
+          <DocumentTitle label="文档标题" value={item.title} change={(title) => update({ ...item, title })} />
           {!!item.tags.length && (
             <div className="row wrap doc-tags">
               {item.tags.map((t) => (
@@ -607,14 +660,7 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
         )}
       </div>
       {dialog === 'export' && <ExportDialog item={item} close={() => D('')} />}
-      {dialog === 'find' && editor && (
-        <FindReplace
-          editor={editor}
-          source={item.body}
-          change={body}
-          close={() => D('')}
-        />
-      )}
+      {dialog === 'find' && editor && <FindReplace editor={editor} close={() => D('')} />}
       {dialog === 'more' && (
         <Modal title="文档操作" onClose={() => D('')}>
           <button
@@ -677,6 +723,16 @@ export function Writer({ item, collaborate, back, edit, login, focus }: Props) {
           <button className="list-action" onClick={() => D('export')}>
             <Download />
             导出文档
+          </button>
+          <button
+            className="list-action"
+            onClick={() => {
+              D('')
+              window.print()
+            }}
+          >
+            <Printer />
+            打印文档
           </button>
           <button
             className="list-action"

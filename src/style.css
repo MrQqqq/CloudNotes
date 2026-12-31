@@ -1250,8 +1250,7 @@ kbd {
   color: var(--muted);
   text-decoration: line-through;
 }
-.prose code,
-.markdown {
+.prose code {
   font-family: Consolas, 'Cascadia Mono', monospace;
 }
 .prose code {
@@ -1304,21 +1303,6 @@ kbd {
   to {
     background: transparent;
   }
-}
-.writing-area .markdown,
-.writing-area .markdown:focus {
-  min-height: 55vh;
-  outline: none;
-  box-shadow: none;
-  border: 0;
-  border-radius: 0;
-  line-height: 1.85;
-  font-size: var(--font-body);
-  margin-top: 12px;
-  padding: 4px 0;
-  resize: vertical;
-  tab-size: 2;
-  field-sizing: content;
 }
 .published {
   min-height: 100dvh;

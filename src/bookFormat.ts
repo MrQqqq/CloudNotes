@@ -1,4 +1,4 @@
-import { unzipSync } from 'fflate'
+import { unzipSync, strFromU8 } from 'fflate'
 import { formats } from '../shared/bookKinds.mjs'
 
 export type Chapter = { title: string; text: string }
@@ -276,35 +276,74 @@ export const bookAccept = [
 ].join(',')
 export const bookFormatList = Object.keys(formats).join('、')
 
-// Android document providers commonly report MOBI, AZW and PRC files as
-// application/octet-stream. The filename can be missing its extension in
-// some providers, so the binary reader must get a chance to inspect the
-// BOOKMOBI or TEXtREAd header instead of filtering the file out here.
-const genericBookMime = 'application/octet-stream'
+// Android pickers often hide unknown extensions when the page lists MIME
+// types. The native chooser already opens every file, so the input can stay
+// unrestricted and let the reader inspect the bytes.
+export const bookPickerAccept =
+  typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent) ? '*/*' : bookAccept
+
+const knownBookMime = [
+  'application/epub+zip',
+  'application/pdf',
+  'application/x-mobipocket-ebook',
+  'application/x-mobi8-ebook',
+  'application/vnd.amazon.ebook',
+  'application/vnd.amazon.mobi',
+  'application/x-mobipocket',
+  'application/mobi',
+  'application/x-fictionbook+xml',
+  'text/plain',
+  'text/html',
+  'application/xhtml+xml',
+  'text/markdown',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.oasis.opendocument.text',
+]
+const genericBookMime = new Set(['', '*/*', 'application/octet-stream', 'binary/octet-stream'])
+const blockedBookExt = /\.(?:jpe?g|png|gif|webp|bmp|heic|avif|mp[34]|wav|aac|apk|exe|dll|dmg|iso|7z|rar)$/i
+
+function ascii(bytes: Uint8Array, start: number, length: number) {
+  return String.fromCharCode(...bytes.subarray(start, start + length))
+}
+
+function zipKind(bytes: Uint8Array): Novel['kind'] | undefined {
+  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) return
+  try {
+    const zip = unzipSync(bytes, {
+      filter: (file) =>
+        /^(?:mimetype|META-INF\/container\.xml|word\/document\.xml|content\.xml)$/i.test(file.name) ||
+        /\.fb2$/i.test(file.name),
+    })
+    const mime = zip.mimetype ? strFromU8(zip.mimetype) : ''
+    if (zip['META-INF/container.xml'] || /epub/i.test(mime)) return 'EPUB'
+    if (zip['word/document.xml']) return 'DOCX'
+    if (zip['content.xml'] || /opendocument\.text/i.test(mime)) return 'ODT'
+    if (Object.keys(zip).some((name) => name.toLowerCase().endsWith('.fb2'))) return 'FB2'
+  } catch {
+    /* Damaged archives still go through the named parser when the suffix is known. */
+  }
+}
+
+export function sniffBook(bytes: Uint8Array): Novel['kind'] | undefined {
+  if (bytes.length >= 68) {
+    const palm = ascii(bytes, 60, 8)
+    if (palm === 'BOOKMOBI') return 'MOBI'
+    if (palm === 'TEXtREAd') return 'PalmDOC'
+  }
+  if (ascii(bytes, 0, 5) === '%PDF-') return 'PDF'
+  const zip = zipKind(bytes)
+  if (zip) return zip
+  const head = new TextDecoder('utf-8', { fatal: false }).decode(bytes.subarray(0, 240)).trim()
+  if (/<(?:[\w.-]+:)?FictionBook\b/i.test(head)) return 'FB2'
+  if (/^(?:<!DOCTYPE\s+html|<html[\s>])/i.test(head)) return 'HTML'
+}
 
 export function bookFileSupported(file: File) {
   const name = file.name.trim().toLowerCase()
-  return (
-    suffixes.some((item) => name.endsWith(item.ext)) ||
-    [
-      'application/epub+zip',
-      'application/pdf',
-      'application/x-mobipocket-ebook',
-      'application/x-mobi8-ebook',
-      'application/vnd.amazon.ebook',
-      'application/vnd.amazon.mobi',
-      'application/x-fictionbook+xml',
-      'text/plain',
-      'text/html',
-      'application/xhtml+xml',
-      'text/markdown',
-      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-      'application/vnd.oasis.opendocument.text',
-      'application/x-mobi8-ebook',
-      'application/vnd.amazon.mobi',
-      genericBookMime,
-    ].includes(file.type)
-  )
+  if (suffixes.some((item) => name.endsWith(item.ext))) return true
+  if (knownBookMime.includes(file.type)) return true
+  if (blockedBookExt.test(name)) return false
+  return genericBookMime.has(file.type) || !file.type
 }
 
 export async function readBook(file: File): Promise<Novel> {
@@ -313,12 +352,12 @@ export async function readBook(file: File): Promise<Novel> {
   const raw = file.name.trim()
   const suffix = suffixes.find((s) => raw.toLowerCase().endsWith(s.ext))
   const bytes = new Uint8Array(await file.arrayBuffer())
-  const magic = String.fromCharCode(...bytes.subarray(60, 68))
-  let kind = suffix?.kind
-  if (magic === 'BOOKMOBI' && kind !== 'AZW' && kind !== 'AZW3') kind = 'MOBI'
-  if (magic === 'TEXtREAd') kind = 'PalmDOC'
-  if (!kind && String.fromCharCode(...bytes.subarray(0, 5)) === '%PDF-') kind = 'PDF'
+  const sniffed = sniffBook(bytes)
+  let kind = suffix?.kind || sniffed
+  if (sniffed === 'MOBI' && kind !== 'AZW' && kind !== 'AZW3') kind = 'MOBI'
+  if (sniffed === 'PalmDOC') kind = 'PalmDOC'
   if (!kind && file.type === 'application/epub+zip') kind = 'EPUB'
+  if (!kind && knownBookMime.includes(file.type) && file.type.startsWith('text/')) kind = 'TXT'
   if (!kind && /\.kfx$/i.test(raw)) throw Error('暂不支持 KFX，请选择未加密的 MOBI、AZW3 或 EPUB 文件')
   if (!kind) throw Error('不支持此文件格式。可导入 ' + bookFormatList + ' 等文字版书籍')
   const name =

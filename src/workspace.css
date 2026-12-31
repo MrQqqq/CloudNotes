@@ -1270,8 +1270,7 @@ select.kind-filter {
   flex-direction: column;
   overflow: hidden;
 }
-.writing-panes > .prose,
-.writing-panes > .markdown-stage {
+.writing-panes > .prose {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
@@ -1285,86 +1284,6 @@ select.kind-filter {
 .editor-bottom,
 .doc-tags {
   flex: none;
-}
-.side-by-side .writing-area {
-  max-width: none;
-  width: auto;
-  padding-inline: 32px;
-}
-.side-by-side .writing-panes {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: minmax(0, 1fr);
-  gap: 16px;
-  margin-top: 0;
-}
-.markdown-split-pane {
-  display: flex;
-  min-width: 0;
-  min-height: 0;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--paper);
-}
-.markdown-pane-head {
-  display: flex;
-  flex: none;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 38px;
-  padding: 0 14px;
-  border-bottom: 1px solid var(--line);
-  background: color-mix(in srgb, var(--well) 62%, var(--paper));
-  color: var(--sub);
-  font-size: 12px;
-}
-.markdown-pane-head strong {
-  color: var(--ink);
-  font-size: 13px;
-}
-.markdown-pane-head span {
-  color: var(--muted);
-}
-.markdown-split-pane .markdown-stage,
-.markdown-split-pane textarea.markdown,
-.live-preview {
-  height: 100%;
-  min-height: 0;
-  overflow: auto;
-  resize: none;
-  margin: 0;
-  field-sizing: fixed;
-  scrollbar-width: thin;
-}
-.markdown-split-pane .markdown-stage {
-  flex: 1 1 auto;
-}
-.markdown-source-pane textarea.markdown {
-  padding: 20px 20px 26px;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  font-family: ui-monospace, 'SFMono-Regular', Consolas, monospace;
-  font-size: 14px;
-  line-height: 1.75;
-}
-.markdown-source-pane textarea.markdown:focus {
-  border: 0;
-  box-shadow: inset 3px 0 var(--accent);
-}
-.live-preview {
-  padding: 20px 22px 28px;
-  overflow: auto;
-}
-.live-preview .prose > :first-child {
-  margin-top: 0;
-}
-.live-row.is-view {
-  border-radius: 8px;
-  box-shadow: inset 3px 0 var(--accent);
-  background: color-mix(in srgb, var(--active) 42%, transparent);
 }
 .app.zen {
   --rail: 0px;
@@ -1392,10 +1311,6 @@ select.kind-filter {
   box-shadow: none;
   border: 0;
   min-height: 0;
-}
-.zen .live-preview,
-.zen .side-by-side .writing-panes textarea.markdown {
-  height: 100%;
 }
 
 /* Compact desktop and tablet */

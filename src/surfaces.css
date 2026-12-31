@@ -799,23 +799,8 @@ dialog:not(.reader)::backdrop {
 .editor-bottom small {
   line-height: 1.75;
 }
-.writing-area .markdown,
-.team-raw,
 .prose code {
   font-family: var(--body-mono);
-}
-.writing-area .markdown,
-.writing-area .markdown:focus {
-  line-height: 1.85;
-}
-.live-preview {
-  background: var(--bg);
-  border: 0;
-  border-radius: 12px;
-  padding: 18px 22px;
-}
-.live-preview > small {
-  margin-bottom: 14px;
 }
 .prose :is(h1, h2, h3) {
   font-weight: 660;
@@ -919,7 +904,6 @@ dialog:not(.reader)::backdrop {
   outline-offset: 2px;
 }
 .prose .tiptap:focus-visible,
-.writing-area .markdown:focus-visible,
 .document-title textarea:focus-visible {
   outline: 2px solid var(--active);
   outline-offset: 5px;

@@ -3,7 +3,7 @@ param([string]$OutputDirectory = '')
 
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$output = if ($OutputDirectory) { [IO.Path]::GetFullPath($OutputDirectory) } else { Join-Path $root 'output/V2.5-实时预览版' }
+$output = if ($OutputDirectory) { [IO.Path]::GetFullPath($OutputDirectory) } else { Join-Path $root 'output/V2.5-普通文档版' }
 $portable = Join-Path $output 'CloudNotes-V2.5-Windows-x64免安装版.zip'
 if (!(Test-Path -LiteralPath $portable)) { throw "先生成 Windows 免安装包：$portable" }
 

@@ -359,17 +359,6 @@
   margin: 24px 0 14px;
   overflow-wrap: anywhere;
 }
-.team-paper .team-raw,
-.team-paper .team-raw:focus {
-  border: none;
-  border-radius: 0;
-  font-size: 16px;
-  line-height: 1.8;
-  min-height: 55vh;
-  padding: 17px 0;
-  box-shadow: none;
-  field-sizing: content;
-}
 .team-paper .team-rich .tiptap,
 .team-paper .preview {
   min-height: 50vh;
