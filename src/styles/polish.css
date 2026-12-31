@@ -1,0 +1,322 @@
+/* Visual polish for notes, planning, and e-books. Loaded after existing styles. */
+:root {
+  --polish-radius: 14px;
+  --polish-shadow: 0 10px 28px #1730440d, 0 1px 2px #1730440a;
+  --polish-line: color-mix(in srgb, var(--line) 82%, var(--ink) 8%);
+}
+:root[data-theme='dark'] {
+  --polish-shadow: 0 12px 32px #050b122e, 0 1px 2px #050b1224;
+  --polish-line: color-mix(in srgb, var(--line) 78%, #d7e6ee 10%);
+}
+
+h1 {
+  letter-spacing: 0.01em;
+  font-weight: 680;
+}
+h2 {
+  letter-spacing: 0.005em;
+}
+.page-title {
+  margin-bottom: 18px;
+  gap: 12px;
+}
+.page-title h1 {
+  letter-spacing: -0.01em;
+}
+.section-title {
+  gap: 10px;
+}
+.hint,
+.muted {
+  letter-spacing: 0.01em;
+}
+
+.surface,
+.calendar-block,
+.full-plan .agenda-content,
+.writing-area,
+.sheet-list.surface,
+.capture.surface {
+  border-color: var(--polish-line);
+  box-shadow: var(--polish-shadow);
+  border-radius: calc(var(--radius) - 1px);
+}
+
+button.primary,
+a.primary {
+  min-height: 38px;
+  padding-inline: 14px;
+  border-radius: 11px;
+  letter-spacing: 0.01em;
+}
+button.soft,
+.soft {
+  border: 1px solid var(--polish-line);
+  background: var(--paper);
+  border-radius: 11px;
+  min-height: 36px;
+  padding: 7px 12px;
+}
+button.soft:hover,
+.soft:hover {
+  background: var(--soft);
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+}
+button.soft[aria-pressed='true'] {
+  background: var(--active);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+}
+.icon {
+  border-radius: 10px;
+}
+.chip,
+.tag {
+  border-radius: 999px;
+}
+
+input:not([type='checkbox'], [type='range']),
+textarea,
+select {
+  border-color: var(--polish-line);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--paper) 92%, var(--well));
+}
+input:not([type='checkbox'], [type='range']):focus,
+textarea:focus,
+select:focus {
+  background: var(--paper);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--soft) 80%, transparent);
+}
+
+.side {
+  border-right: 1px solid var(--polish-line);
+}
+.side nav > button[aria-current='page']:not(.profile),
+.side .nav-active {
+  box-shadow: 0 6px 14px #0a464e18;
+}
+.side :is(nav, .side-quick, .side-folders, .bottom-side) > button:not(.profile) {
+  border-radius: 12px;
+}
+.topbar,
+.editor-head,
+.toolbar {
+  border-bottom: 1px solid var(--polish-line);
+}
+.library-tools,
+.page-title.row,
+.record-tools,
+.highlight-toolbar,
+.graph-tools {
+  align-items: center;
+}
+.library-tools {
+  gap: 10px;
+}
+
+dialog {
+  border: 1px solid var(--polish-line);
+  box-shadow: 0 28px 80px #081d3a38;
+}
+dialog::backdrop {
+  background: #06172b73;
+  backdrop-filter: blur(6px);
+}
+.modal-head h2 {
+  letter-spacing: 0.01em;
+}
+
+.empty {
+  padding: 46px 16px;
+  gap: 8px;
+}
+.empty b {
+  font-size: 16px;
+  font-weight: 640;
+}
+.empty p {
+  max-width: 32em;
+  line-height: 1.7;
+}
+.empty .art {
+  filter: drop-shadow(0 8px 16px #1b3b4a14);
+}
+
+.mobile-nav {
+  border-top-color: var(--polish-line);
+  box-shadow: 0 -8px 24px #132f3d0a;
+}
+.mobile-nav .nav-active {
+  color: var(--accent);
+}
+.mobile-nav button[aria-current='page'] {
+  font-weight: 680;
+}
+
+.knowledge-shortcuts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 4px 0 18px;
+}
+.knowledge-shortcut {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  text-align: left;
+  width: 100%;
+}
+.knowledge-shortcut svg {
+  width: 22px;
+  height: 22px;
+  color: var(--accent);
+}
+.knowledge-shortcut b {
+  display: block;
+  font-size: 15px;
+}
+.knowledge-shortcut small {
+  margin-top: 2px;
+}
+
+.knowledge-page,
+.review-page {
+  display: grid;
+  gap: 12px;
+}
+.knowledge-page .page-title,
+.review-page .page-title {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.knowledge-page h1,
+.review-page h1 {
+  white-space: nowrap;
+}
+.knowledge-page .page-title h1 > svg,
+.review-page .page-title h1 > svg {
+  flex: none;
+}
+.graph-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.graph-filters .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.graph-filters .chip i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.graph-stage {
+  min-height: min(62vh, 560px);
+  overflow: hidden;
+  touch-action: none;
+  position: relative;
+  background:
+    radial-gradient(circle at 20% 20%, color-mix(in srgb, var(--soft) 70%, transparent), transparent 42%),
+    var(--paper);
+}
+.graph-svg {
+  width: 100%;
+  height: min(62vh, 560px);
+  display: block;
+  cursor: grab;
+}
+.graph-svg:active {
+  cursor: grabbing;
+}
+.graph-edge {
+  stroke: color-mix(in srgb, var(--muted) 55%, var(--line));
+  stroke-width: 1.4;
+}
+.graph-edge-wiki {
+  stroke: color-mix(in srgb, var(--accent) 70%, var(--line));
+}
+.graph-node {
+  cursor: pointer;
+}
+.graph-node text {
+  fill: var(--ink);
+  font-size: 12px;
+  paint-order: stroke;
+  stroke: var(--paper);
+  stroke-width: 4px;
+}
+.graph-node:focus-visible circle {
+  stroke: var(--accent);
+  stroke-width: 3px;
+}
+.graph-legend {
+  margin-top: 2px;
+}
+
+.review-card {
+  padding: 22px 22px 18px;
+  display: grid;
+  gap: 14px;
+}
+.review-card blockquote {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.7;
+  letter-spacing: 0.01em;
+}
+.review-actions,
+.review-grades,
+.highlight-loop-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.review-grades {
+  padding-top: 4px;
+}
+.reader .highlight-toolbar {
+  bottom: 112px;
+  width: min(640px, calc(100% - 20px));
+}
+.highlight-toolbar .highlight-loop-actions,
+.highlight-card .highlight-loop-actions {
+  width: 100%;
+  justify-content: center;
+}
+.highlight-card .highlight-loop-actions .soft {
+  min-height: 32px;
+  font-size: 13px;
+}
+
+@media (max-width: 780px) {
+  .knowledge-shortcuts {
+    grid-template-columns: 1fr;
+  }
+  .graph-stage,
+  .graph-svg {
+    min-height: 52vh;
+    height: 52vh;
+  }
+  .review-card blockquote {
+    font-size: 18px;
+  }
+  .page-title h1 {
+    font-size: 22px;
+  }
+  .highlight-toolbar {
+    width: min(100% - 16px, 520px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .graph-node,
+  .knowledge-shortcut,
+  button.soft,
+  button.primary {
+    transition: none;
+  }
+}

@@ -49,6 +49,7 @@ import {
 } from './ebookTts'
 import type { Book } from './bookShelf'
 import type { Chapter } from './bookFormat'
+import { HighlightLoopActions } from './reviewCards'
 import './ebook.css'
 
 export function renderChapterText(
@@ -82,6 +83,7 @@ export function HighlightToolbar({
   book,
   chapterIndex,
   chapterText,
+  chapterTitle,
   article,
   quote,
   onSaved,
@@ -91,6 +93,7 @@ export function HighlightToolbar({
   book: Book
   chapterIndex: number
   chapterText: string
+  chapterTitle?: string
   article: HTMLElement | null
   quote: string
   onSaved: (text: string) => void
@@ -156,6 +159,14 @@ export function HighlightToolbar({
         <BookMarked />
         摘录到笔记
       </button>
+      <HighlightLoopActions
+        space={space}
+        text={pending.current?.text || quote}
+        note={note}
+        bookId={book.id}
+        bookTitle={book.title}
+        chapter={chapterTitle || '当前章节'}
+      />
       {openNote && (
         <label className="highlight-note-field">
           写下想法
@@ -251,6 +262,15 @@ export function HighlightsDrawer({
                   <Trash2 />
                 </button>
               </div>
+              <HighlightLoopActions
+                space={space}
+                text={item.text}
+                note={item.note}
+                bookId={book.id}
+                bookTitle={book.title}
+                chapter={chapters[item.index]?.title || '当前章节'}
+                highlightId={item.id}
+              />
               {editing === item.id && (
                 <div className="stack">
                   <textarea value={draft} maxLength={2000} rows={3} onChange={(e) => setDraft(e.target.value)} />

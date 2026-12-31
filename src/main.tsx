@@ -39,6 +39,8 @@ import {
   Upload,
   X,
   Ellipsis,
+  GitFork,
+  Layers,
 } from 'lucide-react'
 import {
   type Item,
@@ -69,6 +71,8 @@ import {
   TeamHub,
   TeamRoom,
   GlobalSearch,
+  KnowledgeGraph,
+  ReviewDeck,
   DeleteDialog,
   Organize,
   LazyPane,
@@ -89,6 +93,7 @@ import './planner.css'
 import './surfaces.css'
 import './writing.css'
 import './commandBar.css'
+import './styles/polish.css'
 
 const modifier = platform === 'macOS' || platform === 'iPadOS' || platform === 'iOS' ? '⌘' : 'Ctrl'
 
@@ -659,6 +664,22 @@ function Workspace() {
           nav('计划')
         }}
       />
+      <div className="knowledge-shortcuts">
+        <button className="surface knowledge-shortcut" onClick={() => nav('图谱')}>
+          <GitFork />
+          <span>
+            <b>关系图谱</b>
+            <small>查看笔记、划线和计划之间的关联</small>
+          </span>
+        </button>
+        <button className="surface knowledge-shortcut" onClick={() => nav('复习')}>
+          <Layers />
+          <span>
+            <b>今日复习</b>
+            <small>按间隔重复回顾今天到期的卡片</small>
+          </span>
+        </button>
+      </div>
       <div className="home-grid">
         <div className="main-block">
           <Capture open={open} add={setGoal} />
@@ -791,6 +812,24 @@ function Workspace() {
             <button onClick={moreTemplates} title="模板中心" aria-label="模板中心">
               <LayoutGrid />
               <span>模板中心</span>
+            </button>
+            <button
+              onClick={() => nav('图谱')}
+              title="关系图谱"
+              aria-label="关系图谱"
+              aria-current={!writer && view === '图谱' ? 'page' : undefined}
+            >
+              <GitFork />
+              <span>关系图谱</span>
+            </button>
+            <button
+              onClick={() => nav('复习')}
+              title="今日复习"
+              aria-label="今日复习"
+              aria-current={!writer && view === '复习' ? 'page' : undefined}
+            >
+              <Layers />
+              <span>今日复习</span>
             </button>
           </nav>
           <div className="side-line" />
@@ -957,6 +996,29 @@ function Workspace() {
               {view === '电子书' ? (
                 <LazyPane>
                   <Books space={s.space} login={login} focusId={bookFocus} />
+                </LazyPane>
+              ) : view === '图谱' ? (
+                <LazyPane>
+                  <KnowledgeGraph
+                    space={s.space}
+                    items={all}
+                    open={open}
+                    edit={edit}
+                    openBook={(id) => {
+                      setBookFocus(id)
+                      nav('电子书')
+                    }}
+                  />
+                </LazyPane>
+              ) : view === '复习' ? (
+                <LazyPane>
+                  <ReviewDeck
+                    space={s.space}
+                    openBook={(id) => {
+                      setBookFocus(id)
+                      nav('电子书')
+                    }}
+                  />
                 </LazyPane>
               ) : view === '今天' ? (
                 today
@@ -1154,6 +1216,13 @@ function Workspace() {
                       <Empty
                         title={
                           query ? '没有匹配的文档' : filter === '回收站' ? '回收站为空' : '这里还没有文档'
+                        }
+                        hint={
+                          query
+                            ? '换一个标题、标签或关键词再试。'
+                            : filter === '回收站'
+                              ? '移入回收站的内容会在这里保留 30 天。'
+                              : '新建一篇文档，或从模板开始整理。'
                         }
                       >
                         {!query && filter !== '回收站' && filter !== '已归档' && (
