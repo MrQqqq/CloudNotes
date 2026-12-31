@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DOMParser } from '@xmldom/xmldom'
 import { zipSync, strToU8 } from 'fflate'
-import { readBook, bookAccept } from '../src/bookFormat.ts'
+import { readBook, bookAccept, bookFileSupported } from '../src/bookFormat.ts'
 import { launch } from './fixture.mjs'
 import { formats } from '../shared/bookKinds.mjs'
 globalThis.DOMParser = DOMParser
@@ -52,6 +52,15 @@ function kindle({
   return [head, ...records]
 }
 const read = (data, filename) => readBook(new File([data], filename))
+
+test('Android 文件提供方把 MOBI 标为通用二进制时仍会进入解析器', async () => {
+  const data = binary(kindle())
+  const file = new File([data], '小说.mobi', { type: 'application/octet-stream' })
+  assert.equal(bookFileSupported(file), true)
+  const book = await readBook(file)
+  assert.equal(book.kind, 'MOBI')
+  assert.equal(book.title, '海上的风')
+})
 
 test('MOBI 书名作者、页面分隔、UTF-8 跨记录与尾部索引，兼容 PRC 和无后缀文件', async () => {
   const raw = Buffer.from(source)

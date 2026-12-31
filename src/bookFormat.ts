@@ -263,7 +263,9 @@ export const bookAccept = [
   'text/plain',
   'application/pdf',
   'application/x-mobipocket-ebook',
+  'application/x-mobi8-ebook',
   'application/vnd.amazon.ebook',
+  'application/vnd.amazon.mobi',
   'application/x-fictionbook+xml',
   'text/html',
   'application/xhtml+xml',
@@ -274,6 +276,12 @@ export const bookAccept = [
 ].join(',')
 export const bookFormatList = Object.keys(formats).join('、')
 
+// Android document providers commonly report MOBI, AZW and PRC files as
+// application/octet-stream. The filename can be missing its extension in
+// some providers, so the binary reader must get a chance to inspect the
+// BOOKMOBI or TEXtREAd header instead of filtering the file out here.
+const genericBookMime = 'application/octet-stream'
+
 export function bookFileSupported(file: File) {
   const name = file.name.trim().toLowerCase()
   return (
@@ -282,7 +290,9 @@ export function bookFileSupported(file: File) {
       'application/epub+zip',
       'application/pdf',
       'application/x-mobipocket-ebook',
+      'application/x-mobi8-ebook',
       'application/vnd.amazon.ebook',
+      'application/vnd.amazon.mobi',
       'application/x-fictionbook+xml',
       'text/plain',
       'text/html',
@@ -290,6 +300,9 @@ export function bookFileSupported(file: File) {
       'text/markdown',
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
       'application/vnd.oasis.opendocument.text',
+      'application/x-mobi8-ebook',
+      'application/vnd.amazon.mobi',
+      genericBookMime,
     ].includes(file.type)
   )
 }
